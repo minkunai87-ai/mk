@@ -1,0 +1,31 @@
+name: Markdown table regression and full deck audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - fix/all-bullet-markdown-tables-20261129
+    paths:
+      - index.html
+      - tests/all-bullet-markdown-tables.spec.js
+      - .github/workflows/table-audit.yml
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            index.html
+            decks-manifest.json
+            tests/all-bullet-markdown-tables.spec.js
+            *.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright-core
+      - run: node tests/all-bullet-markdown-tables.spec.js
