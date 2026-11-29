@@ -30,6 +30,8 @@ const fixtures=[
     {name:'no header separator, empty cells',html:'<span>|A|B|<br>||C|<br>|D||</span>',tables:1,cols:[2]},
     {name:'escape pipe, one column separator',html:'<div>|A|<br>|---|<br>|x\\|y|</div>',tables:1,cols:[1],text:['x|y']},
     {name:'existing IO unaffected, sibling raw table',html:'<ul><li><div class="mk-io-wrapper"><span>|A|B|<br>|C|D|</span></div></li><li><span>|E|F|<br>|G|H|</span></li></ul>',tables:1,cols:[2]},
+    {name:'actual residual mismatched separator width',html:'<span><strong>관할</strong><br>| 구분 | 소방위 이하 | 소방경 이상 | 소방준감 이상 |<br>|---|---|---|<br>| 시·도 | ○ | ○ | 국무총리 |<br>| ○ (시·도) |</span>',tables:1,cols:[4],text:['○ (시·도)']},
+    {name:'actual residual header block reference',html:'<span>| 구분 | 핵심 내용 |<br>|---|---|<br>| 소방펌프 | 원심펌프 |<br><br>| 문제 ref. <span data-source-uuid="a"><br>      <span> 소방펌프<br>        </span><br>    </span> | 정답 | 핵심 |<br>|---|---|---|<br>| 보기 | | |<br>| 터빈 펌프 | {{cs A}} | {{cs B}} |</span>',tables:2,cols:[2,3],selector:'th [data-source-uuid="a"]'},
     {name:'ancestor table before nested list',html:'<div class="ancestor-wrapper"><ul><li><span>|상위|값|<br>|A|B|</span><ul><li>child</li></ul></li></ul></div>',tables:1,cols:[2]}
 ];
 async function main(){
