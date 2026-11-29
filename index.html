@@ -16243,12 +16243,12 @@ function renderMkMarkdownPipeTables(rawHtml) {
     }
 
 function renderMkPipeTablesInsideElements(root) {
-    if(!root||!root.childNodes)return 0;
+    if(!root||!root.childNodes||!String(root.textContent||'').includes('|'))return 0;
     const doc=root.ownerDocument||document;
-    const excluded='TABLE,PRE,CODE,SCRIPT,STYLE,TEXTAREA,SVG,MATH';
-    const blocks='UL,OL,LI,DIV,P,SECTION,ARTICLE,HEADER,FOOTER,ASIDE,MAIN,DETAILS,SUMMARY,H1,H2,H3,H4,H5,H6,HR,BLOCKQUOTE,FIGURE,FIGCAPTION';
-    const isExcluded=el=>el.nodeType===1&&(excluded.split(',').includes(el.tagName)||el.matches('.mk-io-wrapper,.mk-pdf-annotation-icon'));
-    const isBlock=el=>el.nodeType===1&&blocks.split(',').includes(el.tagName);
+    const excluded=new Set('TABLE,PRE,CODE,SCRIPT,STYLE,TEXTAREA,SVG,MATH'.split(','));
+    const blocks=new Set('UL,OL,LI,DIV,P,SECTION,ARTICLE,HEADER,FOOTER,ASIDE,MAIN,DETAILS,SUMMARY,H1,H2,H3,H4,H5,H6,HR,BLOCKQUOTE,FIGURE,FIGCAPTION'.split(','));
+    const isExcluded=el=>el.nodeType===1&&(excluded.has(el.tagName)||el.matches('.mk-io-wrapper,.mk-pdf-annotation-icon'));
+    const isBlock=el=>el.nodeType===1&&blocks.has(el.tagName);
     const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     let count=0;
     function visit(host) {
@@ -16258,6 +16258,9 @@ function renderMkPipeTablesInsideElements(root) {
         for(const child of Array.from(host.children||[]))visit(child);
         const children=Array.from(host.childNodes);
         if(!children.length)return;
+        const hasLineBreak=children.some(node=>node.nodeName==='BR'||(node.nodeType===3&&/[\r\n]/.test(node.nodeValue||'')));
+        const hasBlockRows=children.filter(node=>node.nodeType===1&&/^(DIV|P)$/.test(node.tagName)).length>1;
+        if(!hasLineBreak&&!hasBlockRows)return;
         const runs=[];let lines=[],parts=[],start={node:host,offset:0},end=start;
         const pushLine=()=>{lines.push({html:parts.join(''),start,end});parts=[];};
         const flush=()=>{pushLine();if(lines.length>1)runs.push(lines);lines=[];};
@@ -17815,6 +17818,7 @@ function createDOM(card, isAnswer, trace) {
             let bcHtml = card.breadcrumb || '';
             if(bcHtml.startsWith('"') && bcHtml.endsWith('"')) bcHtml = bcHtml.slice(1, -1).replace(/""/g, '"');
             bcDiv.innerHTML = bcHtml;
+            if(renderMkPipeTablesInsideElements(bcDiv)) normalizeMkRenderedTables(bcDiv);
             
             const arrowDiv = document.createElement('div'); arrowDiv.className = 'ls-arrows';
             
@@ -17830,13 +17834,8 @@ function createDOM(card, isAnswer, trace) {
         }
         
         // 2. 본문(Main Text) 조립
-        // Raw pipe-table conversion must NEVER run across an entire Logseq hierarchy.
-        // A hierarchy string contains UL/LI boundaries between independent bullets;
-        // global conversion can swallow those tags into table cells and destroy the
-        // bullet order. Hierarchical cards are parsed first, then only leaf blocks are
-        // converted by renderMkPipeTablesInsideElements(). Flat/non-hierarchy cards
-        // can still use the fast whole-string conversion path.
         // Parse all tables within exact DOM bullet boundaries below, including flat cards.
+        // Never run a string replacement across independent UL/LI hierarchy blocks.
         // Strip layout-only BRs from already-rendered Logseq tables before parsing.
         if(!rawIsIO) {
             txt = txt.replace(/<table\b[\s\S]*?<\/table>/gi, tableHtml =>
