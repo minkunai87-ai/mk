@@ -16006,7 +16006,9 @@ function mkFindPipeTableGroups(lines) {
     for(let i=0;i<rows.length;) {
         const header=rows[i],next=rows[i+1];
         if(!header||separator(header)){i++;continue;}
-        const hasSeparator=separator(next)&&header.cells.length===next.cells.length;
+        // The exporter can leave one fewer alignment delimiter than the header.
+        // A delimiter-only row still establishes table boundaries; pad missing alignment.
+        const hasSeparator=separator(next);
         // Logseq publishes unfocused tables without a Markdown delimiter row.
         // Require TWO consecutive explicitly pipe-enclosed rows for this form.
         // This also covers one-column tables and empty cells (||).
@@ -16015,7 +16017,7 @@ function mkFindPipeTableGroups(lines) {
         while(j<rows.length) {
             const row=rows[j];
             if(!row||separator(row)||(!hasSeparator&&!enclosed(row)))break;
-            if(body.length&&separator(rows[j+1])&&row.cells.length===rows[j+1].cells.length)break;
+            if(body.length&&separator(rows[j+1]))break;
             // No delimiter row: a new plain paragraph with a stray pipe is
             // not part of this table. For standard Markdown, optional edge
             // pipes are accepted, but single-column rows require both edges.
@@ -16031,7 +16033,7 @@ function mkFindPipeTableGroups(lines) {
 }
 
 function mkBuildPipeTable(group) {
-    const width=group.body.reduce((max,row)=>Math.max(max,row.length),group.header.length);
+    const width=group.body.reduce((max,row)=>Math.max(max,row.length),Math.max(group.header.length,group.aligns.length));
     const cellHtml=(row,tag)=>Array.from({length:width},(_,i)=>{
         const align=group.aligns[i];
         const style=align?` style="text-align:${align}"`:'';
@@ -16269,8 +16271,12 @@ function renderMkPipeTablesInsideElements(root) {
             if(child.nodeType===1&&child.tagName==='BR'){
                 end=before;pushLine();start=after;end=after;continue;
             }
+            // An inline Logseq block reference may contain layout-only BRs in a
+            // header cell. Preserve it as one inline fragment, never as a row break.
+            const inlineReference=child.nodeType===1&&child.matches('[data-source-uuid],.block-ref')&&
+                !child.querySelector('table,ul,ol,li,div,p,section,article,pre,.mk-io-wrapper');
             if(child.nodeType===1&&(isExcluded(child)||isBlock(child)||
-                child.querySelector('br,table,ul,ol,li,div,p,section,article,pre,.mk-io-wrapper'))){
+                (!inlineReference&&child.querySelector('br,table,ul,ol,li,div,p,section,article,pre,.mk-io-wrapper')))){
                 end=before;flush();start=after;end=after;continue;
             }
             if(child.nodeType===3){
