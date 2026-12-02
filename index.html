@@ -21644,8 +21644,13 @@ function getIOImageGroups() {
         maskMkArrowNestedContext(body);
         body.querySelectorAll('li').forEach(li=>{
             const own=cloneMkHierarchyOwnContent(li);
-            if(mkHasOrdinaryCardTag(li,own)) mkDrillOwnLists(li).forEach(list=>list.classList.add('mk-drill-card-answer'));
+            // A tagless active ordinary card can still have a raw answer list.
+            const taglessActive=li.matches('.active-block,.ls-active') &&
+                !own.querySelector('.cloze-wrapper,.mk-cs-wrapper,.mk-io-wrapper');
+            if(mkHasOrdinaryCardTag(li,own) || taglessActive)
+                mkDrillOwnLists(li).forEach(list=>list.classList.add('mk-drill-card-answer'));
         });
+        if(body.querySelector('.mk-cs-wrapper.mk-cs-target'))body.classList.add('mk-drill-cs-target-only');
         // Strip inherited focus classes and inline visibility from exported
         // answer/mask elements. The shadow's reveal state is independent.
         body.querySelectorAll('.cloze-q,.cloze-a,.mk-cs-mask,.mk-cs-answer,.mk-drill-card-answer').forEach(el=>el.style.removeProperty('display'));
@@ -21685,7 +21690,7 @@ function getIOImageGroups() {
         if(window.MathJax && typeof MathJax.typesetPromise==='function')
             MathJax.typesetPromise([body]).catch(()=>{});
     }
-    function mkDrillRenderTree(tree,parent) {
+    function mkDrillRenderTree(tree,parent,pageCard,path) {
         tree.children.forEach((node,label)=>{
             const details=document.createElement('details');
             const summary=document.createElement('summary');
@@ -21693,9 +21698,14 @@ function getIOImageGroups() {
             details.appendChild(summary);
             parent.appendChild(details);
             let built=false;
-            details.addEventListener('toggle',()=>{
-                if(details.open && !built){built=true;mkDrillRenderTree(node,details);}
-            });
+            const next=path.concat(label);
+            const key=mkDrillOpenKey(pageCard,next);
+            const sync=()=>{
+                mkDrillRemember(key,details.open);
+                if(details.open && !built){built=true;mkDrillRenderTree(node,details,pageCard,next);}
+            };
+            details.addEventListener('toggle',sync);
+            if(mkDrillOpened.has(key)){details.open=true;sync();}
         });
         let cursor=0;
         const renderBatch=()=>{
@@ -21716,7 +21726,7 @@ function getIOImageGroups() {
         };
         if(tree.cards.length)renderBatch();
     }
-    function mkDrillCreateHost(li,rows,path) {
+    function mkDrillCreateHost(li,rows,path,pageCard) {
         const host=document.createElement('div');
         host.className='mk-drill-host';
         // All preview interactions are local, not study-answer/grade actions.
@@ -21735,6 +21745,7 @@ function getIOImageGroups() {
             '.mk-drill-body:not(.mk-drill-revealed) .cloze-a,.mk-drill-body:not(.mk-drill-revealed) .mk-cs-answer,.mk-drill-body:not(.mk-drill-revealed) .mk-drill-card-answer,.mk-drill-body:not(.mk-drill-revealed) .mk-drill-extra{display:none!important}',
             '.cloze-q,.mk-cs-mask{color:#ff6b6b;font-weight:bold}.mk-drill-revealed .cloze-q,.mk-drill-revealed .mk-cs-mask{display:none!important}',
             '.mk-drill-revealed .cloze-a,.mk-drill-revealed .mk-cs-answer{display:inline!important;color:#4dabf7}.mk-drill-revealed .mk-drill-card-answer{display:block!important}',
+            '.mk-drill-revealed.mk-drill-cs-target-only .mk-cs-wrapper:not(.mk-cs-target) .mk-cs-mask{display:inline!important}.mk-drill-revealed.mk-drill-cs-target-only .mk-cs-wrapper:not(.mk-cs-target) .mk-cs-answer{display:none!important}',
             '.mk-io-wrapper{position:relative;display:inline-block;max-width:100%;line-height:0;overflow:hidden}.mk-io-image{display:block;width:auto;max-width:100%;margin:0!important}.mk-io-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}.mk-io-mask{fill:#1f2937}.mk-io-target-mask{fill:#fa5252}.mk-drill-revealed .mk-io-target-mask{display:none!important}',
             '.mk-io-wrapper:not([data-mk-io-rendered="1"]) img{visibility:hidden}.mk-io-wrapper:has(.mk-io-layer[style*="hidden"]) img{visibility:hidden}'
         ].join('\n');
@@ -21742,7 +21753,7 @@ function getIOImageGroups() {
         const content=document.createElement('div');
         shadow.appendChild(content);
         li.appendChild(host);
-        mkDrillRenderTree(mkDrillMakeTree(rows,path),content);
+        mkDrillRenderTree(mkDrillMakeTree(rows,path),content,pageCard,path);
         return host;
     }
     function mkDrillInstall(root,card,index) {
@@ -21760,11 +21771,14 @@ function getIOImageGroups() {
                 const lists=mkDrillOwnLists(li);
                 if(label) lists.forEach(child=>visit(child,next,unique));
                 if(!label || li.matches('.mk-card-current,.mk-card-context'))return;
-                const rows=unique && index ? (index.byPrefix.get(JSON.stringify(next))||[]) : [];
+                let rows=unique && index ? (index.byPrefix.get(JSON.stringify(next))||[]) : [];
                 if(!lists.length&&!rows.length)return;
                 // Never collapse the active study target or its focus chain.
                 if(li.matches('.active-block,.ls-active') || li.querySelector('.active-block,.ls-active,.mk-current-problem,.mk-arrow-target,.mk-cs-target,.mk-card-current'))return;
-                if(li.querySelector(':scope > .mk-drill-toggle'))return;
+                if(li.querySelector(':scope > .mk-drill-toggle')){
+                    if(index && li._mkDrillUpdateRows)li._mkDrillUpdateRows(rows);
+                    return;
+                }
                 const key=mkDrillOpenKey(card,next);
                 const button=document.createElement('button');
                 button.type='button';button.className='mk-drill-toggle';
@@ -21774,10 +21788,10 @@ function getIOImageGroups() {
                     button.setAttribute('aria-expanded',String(open));
                     button.setAttribute('aria-label',label+(open?' 하위 블록 접기':' 하위 블록 펼치기'));
                     lists.forEach(child=>child.classList.toggle('mk-drill-collapsed',!open));
-                    // Source-only descendants are reconstructed from matching
-                    // exported cards. Real in-DOM sublists retain their native
-                    // renderer and masks rather than being duplicated.
-                    if(open && rows.length && !lists.length && !host)host=mkDrillCreateHost(li,rows,next);
+                    // An existing visible list can be only a partial snapshot.
+                    // Keep its native notes and append the verified card view as
+                    // well, rather than dropping source-only descendants.
+                    if(open && rows.length && !host)host=mkDrillCreateHost(li,rows,next,card);
                     if(host)host.hidden=!open;
                     if(unique)mkDrillRemember(key,open);
                 };
@@ -21786,6 +21800,10 @@ function getIOImageGroups() {
                     apply(button.getAttribute('aria-expanded')!=='true');
                 };
                 button.addEventListener('click',toggle);
+                li._mkDrillUpdateRows=nextRows=>{
+                    rows=nextRows;
+                    if(button.getAttribute('aria-expanded')==='true')apply(true);
+                };
                 li.insertBefore(button,li.firstChild);
                 li.addEventListener('click',event=>{
                     if(event.target.closest('button,a,input,textarea,select,table,img,svg,.mk-drill-host') ||
@@ -21801,19 +21819,21 @@ function getIOImageGroups() {
     }
     function mkDrillPrepare(root,card) {
         if(!card?.isLogseq || !root.querySelector('.main-sibling-list'))return;
+        if(!root.isConnected || activeDeck[currentIndex]!==card)return;
         mkDrillInstall(root,card,null);
         const page=mkDrillPageKey(card);
-        const pool=getMkSiblingCardCandidatePool(card);
         const sourceArray=library?.[card.deck];
         const current=mkDrillPageIndex;
-        if(current && current.page===page && current.sourceArray===sourceArray &&
-            current.count===pool.length && current.ready) {
+        const sameSource=!!sourceArray && current && current.page===page &&
+            current.sourceArray===sourceArray && current.sourceLength===sourceArray.length;
+        if(sameSource && current.ready) {
             mkDrillInstall(root,card,current);return;
         }
-        if(current && current.page===page && current.sourceArray===sourceArray && current.count===pool.length && !current.ready) {
+        if(sameSource && !current.ready) {
             current.root=root;current.card=card;return;
         }
-        const index={page,sourceArray,count:pool.length,ready:false,root,card,byPrefix:new Map()};
+        const pool=getMkSiblingCardCandidatePool(card);
+        const index={page,sourceArray,sourceLength:sourceArray?.length,count:pool.length,ready:false,root,card,byPrefix:new Map()};
         mkDrillPageIndex=index;
         let cursor=0;
         const seen=new Set();
@@ -21989,7 +22009,7 @@ function getIOImageGroups() {
         // Paint the verified current problem before first frame, independent of scroll.
         mkRefreshCurrentProblemVisual(qSection,card);
         mkScheduleInitialProblemFocus(card, qSection, mkOrdinaryCardContextRenderToken);
-        mkDrillPrepare(qSection,card);
+        setTimeout(()=>mkDrillPrepare(qSection,card),0);
 
         // Commit the displayed card ID only after synchronous rendering completed.
         localStorage.setItem(STORAGE_KEY_CURRENT_CARD_ID, String(card.id));
