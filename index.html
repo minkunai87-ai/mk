@@ -450,6 +450,10 @@
     li.children::before { content: "•"; position: absolute; left: 0px; color: #777; font-size: 1.1rem; top: -1px; line-height: 1.5; }
     li.children > span, li.children > div { display: block; }
     
+
+    /* MK bullet branch navigation: reference-only controls. */
+    .mk-bullet-branch{position:relative}.mk-bullet-branch::before{content:none!important}.mk-bullet-toggle{position:absolute;left:-8px;top:0;background:transparent;border:0;color:inherit;cursor:pointer;width:20px;height:24px;padding:0}.mk-bullet-toggle::before{content:"▸"}.mk-bullet-toggle[aria-expanded="true"]::before{content:"▾"}.mk-bullet-child-collapsed,.mk-bullet-preview[hidden]{display:none!important}.mk-bullet-branch>span,.mk-bullet-branch>div:not(.mk-bullet-preview){cursor:pointer}
+
     .ls-active > div { color: var(--text); }
     /* v18.5.360: All study context remains readable, regardless of the focused card.
        Keep answer masks and current-target highlighting unchanged. */
@@ -2114,7 +2118,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.384 전체 불릿 표 렌더링';
+    const APP_VERSION = 'v18.5.385 하위 불릿 탐색';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -21538,6 +21542,164 @@ function getIOImageGroups() {
         document.body.appendChild(button);
     }
 
+    // Read-only branch navigation. The preview lives in a shadow tree so existing
+    // focus, reveal, grading and sibling-recovery selectors cannot treat it as a card.
+    function mkBulletOwn(li) {
+        const own=document.createElement('div');
+        function copy(node,parent){
+            if(node.nodeType===1&&node.matches('ul,ol,.mk-bullet-toggle,.mk-bullet-preview'))return;
+            const clone=node.cloneNode(false);parent.append(clone);
+            for(const child of node.childNodes)copy(child,clone);
+        }
+        for(const child of li.childNodes)copy(child,own);
+        return own;
+    }
+    function mkBulletLabel(li) {
+        const own=mkBulletOwn(li);
+        own.querySelectorAll('.cloze-a,.mk-cs-answer,.cloze-q,.mk-cs-mask,.mk-card-answer-real,.mk-card-answer-mask').forEach(n=>n.remove());
+        return normalizeMkSiblingCardLabel(own.textContent||'');
+    }
+    function mkBulletPath(root, li, ancestorsOnly=false) {
+        const wrapper=root.querySelector('.ancestor-wrapper');
+        const prefix=[];
+        if(wrapper) {
+            const leaves=Array.from(wrapper.querySelectorAll('li')).filter(n=>!n.querySelector('li'));
+            if(leaves.length>1)return null;
+            for(let n=leaves[0];n&&wrapper.contains(n);n=n.parentElement?.closest('li')) {
+                const label=mkBulletLabel(n); if(!label)return null;
+                prefix.unshift(label);
+            }
+        }
+        if(ancestorsOnly)return prefix;
+        const tail=[];
+        for(let n=li;n&&root.contains(n)&&!n.closest('.ancestor-wrapper');n=n.parentElement?.closest('li')) {
+            const label=mkBulletLabel(n); if(!label)return null;
+            const same=Array.from(n.parentElement?.children||[]).filter(s=>s.tagName==='LI'&&mkBulletLabel(s)===label);
+            if(same.length>1)return null; // no guessing between indistinguishable siblings
+            tail.unshift(label);
+        }
+        return prefix.concat(tail);
+    }
+    function mkBulletIsBelow(path, parent) {
+        return !!path && !!parent && path.length>parent.length && parent.every((part,i)=>part===path[i]);
+    }
+    function mkBulletSourceRoot(card) {
+        const template=document.createElement('template');
+        let html=String(card.q||'');
+        if(html.startsWith('"')&&html.endsWith('"'))html=html.slice(1,-1).replace(/""/g,'"');
+        template.innerHTML=html;
+        return template.content;
+    }
+    function mkBulletSourceOwner(root) {
+        const rows=Array.from(root.querySelectorAll('li.active-block,li.ls-active')).filter(n=>!n.closest('.ancestor-wrapper,.cloze-a,.mk-cs-answer,.mk-extra-content,.mk-extra-node'));
+        if(rows.length)return rows[rows.length-1];
+        const main=root.querySelector('.main-sibling-list');
+        const children=main?Array.from(main.children).filter(n=>n.tagName==='LI'):[];
+        return children.length===1?children[0]:null;
+    }
+    function mkBulletSafePreview(owner, card) {
+        const own=mkBulletOwn(owner);
+        if(own.querySelector('.mk-io-wrapper,[data-mk-io="1"]')) {
+            own.textContent='이미지 가림 문제 · 원본 카드에서 확인';return own;
+        }
+        const ordinary=mkHasOrdinaryCardTag(owner,own);
+        own.querySelectorAll('.mk-extra-content,.mk-extra-node,.mk-card-answer-real,.mk-card-original-answer,.cloze-a,.mk-cs-answer').forEach(n=>n.remove());
+        own.querySelectorAll('.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-mask').forEach(n=>n.replaceWith(document.createTextNode('[...]')));
+        own.querySelectorAll('script,style,iframe,object,embed,form,button,input,select,textarea,link,meta,base').forEach(n=>n.remove());
+        own.querySelectorAll('*').forEach(n=>{
+            for(const a of Array.from(n.attributes))if(/^on/i.test(a.name)||['id','href','srcdoc','contenteditable','autofocus'].includes(a.name))n.removeAttribute(a.name);
+            if(n.tagName==='IMG') {
+                const src=n.getAttribute('src')||'';
+                if(src&&!/^https?:\/\//i.test(src)&&typeof repoOwner!=='undefined'&&repoOwner) {
+                    let name=src.split('/').pop().trim();try{name=decodeURIComponent(name);}catch(e){}
+                    n.setAttribute('src',githubRawBase+encodeURIComponent(name.normalize('NFC')));
+                }
+                if(!/^https?:\/\//i.test(n.getAttribute('src')||''))n.removeAttribute('src');
+                n.removeAttribute('srcset');n.loading='lazy';
+            }
+        });
+        const textNodes=()=>{const w=document.createTreeWalker(own,NodeFilter.SHOW_TEXT),a=[];while(w.nextNode())a.push(w.currentNode);return a;};
+        const point=offset=>{for(const n of textNodes()){if(offset<=n.nodeValue.length)return [n,offset];offset-=n.nodeValue.length;}return [own,own.childNodes.length];};
+        const matches=Array.from((own.textContent||'').matchAll(/\{\{(?:cs\d*\s+|c\d+::)[\s\S]*?\}\}/gi)).reverse();
+        for(const m of matches){const range=document.createRange();range.setStart(...point(m.index));range.setEnd(...point(m.index+m[0].length));range.deleteContents();range.insertNode(document.createTextNode('[...]'));}
+        for(const n of textNodes())n.nodeValue=n.nodeValue.replace(/#card\b/gi,'');
+        // A raw arrow answer may be split across markup. Cut only the trailing
+        // answer of the exported question; never expose it as reference text.
+        const arrow=(own.textContent||'').match(/:\s*->/);
+        if(arrow) {
+            const range=document.createRange();range.setStart(...point(arrow.index+arrow[0].length));range.setEnd(own,own.childNodes.length);range.deleteContents();own.append(document.createTextNode(' [...]'));
+        }
+        if(ordinary&&!own.textContent.includes('[...]'))own.append(document.createTextNode(' [...]'));
+        renderMkPipeTablesInsideElements(own);
+        if(own.querySelector('table'))normalizeMkRenderedTables(own);
+        return own;
+    }
+    function mkBulletBranchPool(card) {
+        const deck=normalizeDeckPath(card.deck||currentDeckName||'');
+        const page=String(card.breadcrumb||'');
+        const result=new Set(getMkSiblingCardCandidatePool(card));
+        if(deck)for(const [key,cards] of Object.entries(library||{}))if(normalizeDeckPath(key).startsWith(deck+'__')&&Array.isArray(cards))cards.forEach(c=>result.add(c));
+        return Array.from(result).filter(c=>c&&c.isLogseq&&String(c.breadcrumb||'')===page&&
+            (normalizeDeckPath(c.deck||deck)===deck||normalizeDeckPath(c.deck||deck).startsWith(deck+'__')));
+    }
+    function mkBulletOpenPreview(root,li,card,button,state) {
+        const path=mkBulletPath(root,li);
+        const host=document.createElement('div');host.className='mk-bullet-preview';
+        li.append(host);state.host=host;button.setAttribute('aria-expanded','true');
+        const shadow=host.attachShadow({mode:'open'});
+        const style=document.createElement('style');style.textContent=':host{display:block;margin:5px 0 5px 4px;padding:5px 0 5px 9px;border-left:1px solid #777;font-size:inherit;color:inherit}div,summary{overflow-wrap:anywhere}details{margin:6px 0}summary{cursor:pointer;touch-action:manipulation}section{margin:6px 0;padding:5px 0;border-bottom:1px dashed #777}table{border-collapse:collapse;width:100%;font-size:inherit}td,th{border:1px solid #777;padding:4px;overflow-wrap:anywhere}img{max-width:100%;height:auto}small{opacity:.75}';
+        const status=document.createElement('small');status.textContent='하위 문제 확인 중…';const body=document.createElement('div');shadow.append(style,status,body);
+        if(!path||!path.length){status.textContent='같은 제목이 중복되어 하위 원본을 정확히 구분할 수 없습니다.';return;}
+        const pool=mkBulletBranchPool(card),groups=new Map(),seen=new Set();let cursor=0,count=0,errors=0;
+        function groupFor(parts){let parent=body,key=[];for(const part of parts){key.push(part);const id=JSON.stringify(key);if(!groups.has(id)){const d=document.createElement('details'),s=document.createElement('summary'),content=document.createElement('div');s.textContent=part;d.append(s,content);parent.append(d);groups.set(id,content);}parent=groups.get(id);}return parent;}
+        function scan(){
+            if(!host.isConnected||state.host!==host||activeDeck[currentIndex]!==card||state.token!==mkOrdinaryCardContextRenderToken)return;
+            const deadline=performance.now()+7;let processed=0;
+            while(cursor<pool.length&&processed<12&&performance.now()<deadline){
+                const candidate=pool[cursor++];processed++;
+                try {
+                    const source=mkBulletSourceRoot(candidate),owner=mkBulletSourceOwner(source);
+                    if(!owner)continue;
+                    const sourceParent=mkBulletPath(source,owner.parentElement?.closest('li'));
+                    if(!sourceParent||!mkBulletIsBelow(sourceParent.concat(''),path))continue;
+                    const preview=mkBulletSafePreview(owner,candidate),tail=sourceParent.slice(path.length);
+                    const key=JSON.stringify([tail,candidate.blockId||candidate.id||'',preview.innerHTML]);if(seen.has(key))continue;seen.add(key);
+                    const section=document.createElement('section');section.append(preview);groupFor(tail).append(section);count++;
+                } catch(error) {errors++;console.warn('[MK_BULLET_PREVIEW]',error);}
+            }
+            if(cursor<pool.length){setTimeout(scan,0);return;}
+            status.textContent=(count?'하위 문제 '+count+'개 · 열람 전용':'동기화된 원본에 하위 문제가 없습니다.')+(errors?' · 원본 처리 오류 '+errors+'개':'');
+        }
+        setTimeout(scan,0);
+    }
+    function mkInstallBulletBranchNavigation(root,card) {
+        if(!root||!card?.isLogseq||isMkImageOcclusionCardFast(card))return;
+        const owner=mkCurrentLogseqProblemOwner(root,card);
+        root.querySelectorAll('.main-sibling-list li').forEach(li=>{
+            if(li.classList.contains('mk-bullet-branch')||li.closest('.ancestor-wrapper,.mk-extra-node,.mk-extra-content,.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-real,.mk-card-answer-mask,.mk-card-original-answer,table')||
+                (owner&&(li.contains(owner)||owner.contains(li))))return;
+            const own=mkBulletOwn(li);
+            if(mkHasOrdinaryCardTag(li,own)||li.dataset.mkCardAnswerAttached==='1'||li.classList.contains('mk-card-context'))return;
+            const lists=Array.from(li.querySelectorAll('ul,ol')).filter(n=>n.closest('li')===li&&!n.closest('.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-real,.mk-card-answer-mask'));
+            if(!lists.length&&(!mkBulletLabel(li)||own.querySelector('.cloze-wrapper,.mk-cs-wrapper,.mk-io-wrapper,table')||/:-\s*>|\{\{(?:cs\d*\s|c\d+::)/i.test(own.textContent||'')))return;
+            const button=document.createElement('button');button.type='button';button.className='mk-bullet-toggle';button.title='하위 문제 펼치기 / 접기';button.setAttribute('aria-label',button.title);button.setAttribute('aria-expanded',String(!!lists.length));
+            li.classList.add('mk-bullet-branch');li.append(button);
+            const state={host:null,token:mkOrdinaryCardContextRenderToken};
+            li.addEventListener('click',event=>{
+                const t=event.target;if(!(t instanceof Element)||t.closest('li')!==li||t.closest('.mk-bullet-preview')||
+                    (t!==button&&t.closest('a,button,input,select,textarea,table,.cloze-wrapper,.mk-cs-wrapper,.block-ref,img'))||
+                    (t!==button&&String(window.getSelection()||'').trim()))return;
+                if(li.dataset.mkCardAnswerAttached==='1'||li.classList.contains('mk-card-context')){button.remove();li.classList.remove('mk-bullet-branch');return;}
+                event.preventDefault();event.stopPropagation();
+                const expanded=button.getAttribute('aria-expanded')==='true';
+                if(lists.length){lists.forEach(n=>n.classList.toggle('mk-bullet-child-collapsed',expanded));button.setAttribute('aria-expanded',String(!expanded));}
+                else if(expanded){if(state.host)state.host.hidden=true;button.setAttribute('aria-expanded','false');}
+                else if(state.host){state.host.hidden=false;button.setAttribute('aria-expanded','true');}
+                else mkBulletOpenPreview(root,li,card,button,state);
+            });
+        });
+    }
+
     let mkOrdinaryCardContextRenderToken = 0;
     function showCard() {
         mkNoteStudyInteraction();
@@ -21687,6 +21849,7 @@ function getIOImageGroups() {
 
         // Paint the verified current problem before first frame, independent of scroll.
         mkRefreshCurrentProblemVisual(qSection,card);
+        mkInstallBulletBranchNavigation(qSection,card);
         mkScheduleInitialProblemFocus(card, qSection, mkOrdinaryCardContextRenderToken);
 
         // Commit the displayed card ID only after synchronous rendering completed.
