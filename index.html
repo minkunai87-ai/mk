@@ -801,6 +801,13 @@
     .mk-io-image-nav:disabled { opacity: 0.3; cursor: default; }
     .mk-io-image-nav:not(:disabled):active { transform: scale(0.94); background: rgba(51,154,240,0.3); }
 
+
+    /* Outline controls are empty DOM buttons so source-title matching is unchanged. */
+    .mk-drill-toggle{border:0;background:transparent;color:var(--text-sub);font:inherit;font-size:.8em;padding:2px 5px;cursor:pointer;touch-action:manipulation;vertical-align:baseline}
+    .mk-drill-toggle::before{content:'▸'}
+    .mk-drill-toggle[aria-expanded="true"]::before{content:'▾'}
+    .mk-drill-collapsed{display:none!important}
+
     .mode-question .active-block > ul.children-list { display: none !important; }
     /* Keep nested Logseq bullets visible when reviewing a :-> card. Question-only:
        context answers are masked independently, and CS/IO/ordinary cards are unchanged. */
@@ -2114,7 +2121,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.384 전체 불릿 표 렌더링';
+    const APP_VERSION = 'v18.5.385 하위 블록 탐색';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -18154,7 +18161,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
 
                 const renderMasks = () => {
                     try {
-                        if (!wrapper.isConnected || !wrapper.closest('#question-section, #answer-section')) return;
+                        if (!wrapper.isConnected || (!wrapper.closest('#question-section, #answer-section') && !wrapper.getRootNode()?.host?.classList.contains('mk-drill-host'))) return;
                         if (wrapper.dataset.mkIoRendered === '1') return;
 
                         const raw = wrapper.dataset.mkIoElements;
@@ -18305,7 +18312,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
                         appendPathNode(targetPathParts, true);
                         layer.appendChild(rotatedFragment);
                         wrapper.appendChild(layer);
-                        updateMkIOOtherMasksToggle(wrapper, targetMaskCount, renderedMaskCount);
+                        if(!wrapper.getRootNode()?.host?.classList.contains('mk-drill-host')) updateMkIOOtherMasksToggle(wrapper, targetMaskCount, renderedMaskCount);
                         if (targetRectUnion) {
                             wrapper.dataset.mkIoTargetRect = JSON.stringify({ ...targetRectUnion, sourceWidth, sourceHeight });
                         } else {
@@ -21539,6 +21546,300 @@ function getIOImageGroups() {
     }
 
     let mkOrdinaryCardContextRenderToken = 0;
+
+    // Read-only outline drill-down. Logseq exports inactive siblings as labels
+    // only; their descendants live in other cards' ancestor-wrapper snapshots.
+    // Keep the preview in a shadow root so existing focus, grading and async
+    // answer recovery cannot mistake a preview question for the study target.
+    const mkDrillPathCache = new WeakMap();
+    const mkDrillOpened = new Map();
+    let mkDrillPageIndex = null;
+    function mkDrillLabel(value) {
+        return String(value || '').replace(/\s+/g,' ').trim();
+    }
+    function mkDrillAncestorPath(card) {
+        if(!card || typeof card !== 'object') return [];
+        if(mkDrillPathCache.has(card)) return mkDrillPathCache.get(card);
+        const raw=String(card.q||'');
+        const marker=raw.indexOf('ancestor-wrapper');
+        const main=raw.indexOf('main-sibling-list',Math.max(0,marker));
+        let labels=[];
+        if(marker>=0 && main>marker) {
+            const start=raw.lastIndexOf('<div',marker);
+            const end=raw.lastIndexOf('<ul',main);
+            if(start>=0 && end>start) {
+                const tpl=document.createElement('template');
+                tpl.innerHTML=raw.slice(start,end);
+                labels=Array.from(tpl.content.querySelectorAll('.ancestor-text')).map(el=>mkDrillLabel(el.textContent));
+            }
+        }
+        mkDrillPathCache.set(card,labels);
+        return labels;
+    }
+    function mkDrillPrefix(path,prefix) {
+        return path.length>=prefix.length && prefix.every((part,i)=>path[i]===part);
+    }
+    function mkDrillPageKey(card) {
+        return JSON.stringify([normalizeDeckPath(card.deck||''),mkDrillLabel(card.breadcrumb)]);
+    }
+    function mkDrillOpenKey(card,path) {
+        return JSON.stringify([mkDrillPageKey(card),path]);
+    }
+    function mkDrillRemember(key,opened) {
+        mkDrillOpened.delete(key);
+        if(opened) mkDrillOpened.set(key,true);
+        while(mkDrillOpened.size>500) mkDrillOpened.delete(mkDrillOpened.keys().next().value);
+    }
+    function mkDrillOwnLabel(li) {
+        const own=cloneMkHierarchyOwnContent(li);
+        own.querySelectorAll('.mk-drill-toggle,.mk-drill-host,.mk-card-answer-mask,.mk-card-answer-real,.mk-card-original-answer').forEach(el=>el.remove());
+        // Do not infer an outline heading from a card's answer text.
+        if(mkHasOrdinaryCardTag(li,own) || own.querySelector('.cloze-wrapper,.mk-cs-wrapper,.mk-io-wrapper') ||
+            /:->|\{\{(?:cs\d*\s|c\d+::)/i.test(own.textContent||'')) return '';
+        return mkDrillLabel(own.textContent);
+    }
+    function mkDrillOwnLists(li) {
+        return Array.from(li.querySelectorAll('ul,ol')).filter(list=>
+            list.closest('li')===li &&
+            !list.closest('.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-real,.mk-card-answer-mask,.mk-card-original-answer,.mk-extra-content') &&
+            !list.parentElement?.closest('ul,ol')?.matches('.mk-card-answer-real,.mk-card-answer-mask,.mk-card-original-answer'));
+    }
+    function mkDrillMakeTree(rows,prefix) {
+        const tree={children:new Map(),cards:[]};
+        for(const row of rows) {
+            if(!mkDrillPrefix(row.path,prefix)) continue;
+            let node=tree;
+            for(const label of row.path.slice(prefix.length)) {
+                if(!node.children.has(label)) node.children.set(label,{children:new Map(),cards:[]});
+                node=node.children.get(label);
+            }
+            node.cards.push(row.card);
+        }
+        return tree;
+    }
+    function mkDrillActiveContent(card,isAnswer) {
+        const dom=createDOM(card,isAnswer);
+        const active=Array.from(dom.querySelectorAll('li.active-block,li.ls-active'));
+        const owner=active[active.length-1];
+        if(owner) {
+            const ul=document.createElement('ul');
+            ul.className='mk-drill-question-list';
+            ul.appendChild(owner);
+            return ul;
+        }
+        dom.querySelectorAll('.ls-header,.ancestor-wrapper,.mk-extra-content').forEach(el=>el.remove());
+        return dom;
+    }
+    function mkDrillPreviewCard(card,parent) {
+        const item=document.createElement('article');
+        item.className='mk-drill-card';
+        const body=document.createElement('div');
+        body.className='mk-drill-body';
+        const question=mkDrillActiveContent(card,false);
+        body.appendChild(question);
+        renderMkPipeTablesInsideElements(body);
+        normalizeMkRenderedTables(body);
+        maskMkCSContextMacros(body);
+        maskMkOrdinaryClozeContextMacros(body);
+        maskMkArrowNestedContext(body);
+        body.querySelectorAll('li').forEach(li=>{
+            const own=cloneMkHierarchyOwnContent(li);
+            if(mkHasOrdinaryCardTag(li,own)) mkDrillOwnLists(li).forEach(list=>list.classList.add('mk-drill-card-answer'));
+        });
+        // Strip inherited focus classes and inline visibility from exported
+        // answer/mask elements. The shadow's reveal state is independent.
+        body.querySelectorAll('.cloze-q,.cloze-a,.mk-cs-mask,.mk-cs-answer,.mk-drill-card-answer').forEach(el=>el.style.removeProperty('display'));
+        body.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+        const btn=document.createElement('button');
+        btn.type='button';btn.textContent='정답 보기';btn.setAttribute('aria-expanded','false');
+        let separate=null;
+        btn.addEventListener('click',event=>{
+            event.stopPropagation();
+            const open=body.classList.toggle('mk-drill-revealed');
+            btn.textContent=open?'정답 접기':'정답 보기';
+            btn.setAttribute('aria-expanded',String(open));
+            if(open && !separate && card.a && card.a!==card.q) {
+                separate=document.createElement('div');
+                separate.className='mk-drill-separate-answer';
+                separate.appendChild(mkDrillActiveContent(card,true));
+                body.appendChild(separate);
+            }
+            if(open && card.extra && !body.querySelector('.mk-drill-extra')) {
+                const extra=document.createElement('div');extra.className='mk-drill-extra';
+                extra.innerHTML=sanitizeLogseqSystemJunk(normalizeMkExtraDirectivePayload(card.extra));
+                renderMkPipeTablesInsideElements(extra);normalizeMkRenderedTables(extra);
+                body.appendChild(extra);
+            }
+            if(separate) separate.hidden=!open;
+            if(window.MathJax && typeof MathJax.typesetPromise==='function')
+                MathJax.typesetPromise([body]).catch(()=>{});
+        });
+        item.append(body,btn);
+        parent.appendChild(item);
+        // IO preview uses the existing SVG renderer but never activates the
+        // study image loader or its global navigation/zoom state.
+        renderMkImageOcclusions(body);
+        body.querySelectorAll('img.mk-io-image[data-mk-io-pending-src]').forEach(img=>{
+            img.src=img.dataset.mkIoPendingSrc;
+        });
+        if(window.MathJax && typeof MathJax.typesetPromise==='function')
+            MathJax.typesetPromise([body]).catch(()=>{});
+    }
+    function mkDrillRenderTree(tree,parent) {
+        tree.children.forEach((node,label)=>{
+            const details=document.createElement('details');
+            const summary=document.createElement('summary');
+            summary.textContent=label;
+            details.appendChild(summary);
+            parent.appendChild(details);
+            let built=false;
+            details.addEventListener('toggle',()=>{
+                if(details.open && !built){built=true;mkDrillRenderTree(node,details);}
+            });
+        });
+        let cursor=0;
+        const renderBatch=()=>{
+            if(!parent.isConnected)return;
+            const deadline=performance.now()+10;
+            do {
+                if(cursor>=tree.cards.length)return;
+                const card=tree.cards[cursor++];
+                try{mkDrillPreviewCard(card,parent);}
+                catch(error){
+                    console.warn('[MK_DRILL_PREVIEW]',card.id,error);
+                    const note=document.createElement('div');
+                    note.textContent='이 문제의 원본 표시 중 오류가 발생했습니다.';
+                    parent.appendChild(note);
+                }
+            }while(cursor<tree.cards.length && performance.now()<deadline);
+            if(cursor<tree.cards.length)setTimeout(renderBatch,0);
+        };
+        if(tree.cards.length)renderBatch();
+    }
+    function mkDrillCreateHost(li,rows,path) {
+        const host=document.createElement('div');
+        host.className='mk-drill-host';
+        // All preview interactions are local, not study-answer/grade actions.
+        host.addEventListener('click',event=>event.stopPropagation());
+        host.addEventListener('keydown',event=>event.stopPropagation());
+        const shadow=host.attachShadow({mode:'open'});
+        const style=document.createElement('style');
+        style.textContent=[
+            ':host{display:block;color:inherit;min-width:0;margin:5px 0 6px 12px;border-left:1px solid #77818d;padding-left:10px}',
+            ':host([hidden]){display:none!important}',
+            'details{margin:5px 0}summary{cursor:pointer;padding:4px 0;overflow-wrap:anywhere}',
+            '.mk-drill-card{margin:8px 0;padding:7px 0;border-bottom:1px solid #7775;overflow-wrap:anywhere}',
+            '.mk-drill-question-list{list-style:none;padding:0;margin:0}ul,ol{padding-left:1.2em}li{margin:4px 0}',
+            'table{width:100%;border-collapse:collapse;table-layout:auto}td,th{border:1px solid #7778;padding:5px;overflow-wrap:anywhere}',
+            'img{max-width:100%;height:auto}a{color:#4dabf7}button{font:inherit;font-size:.85em;color:inherit;background:transparent;border:1px solid #7778;border-radius:5px;padding:4px 8px;margin-top:5px;cursor:pointer}',
+            '.mk-drill-body:not(.mk-drill-revealed) .cloze-a,.mk-drill-body:not(.mk-drill-revealed) .mk-cs-answer,.mk-drill-body:not(.mk-drill-revealed) .mk-drill-card-answer,.mk-drill-body:not(.mk-drill-revealed) .mk-drill-extra{display:none!important}',
+            '.cloze-q,.mk-cs-mask{color:#ff6b6b;font-weight:bold}.mk-drill-revealed .cloze-q,.mk-drill-revealed .mk-cs-mask{display:none!important}',
+            '.mk-drill-revealed .cloze-a,.mk-drill-revealed .mk-cs-answer{display:inline!important;color:#4dabf7}.mk-drill-revealed .mk-drill-card-answer{display:block!important}',
+            '.mk-io-wrapper{position:relative;display:inline-block;max-width:100%;line-height:0;overflow:hidden}.mk-io-image{display:block;width:auto;max-width:100%;margin:0!important}.mk-io-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}.mk-io-mask{fill:#1f2937}.mk-io-target-mask{fill:#fa5252}.mk-drill-revealed .mk-io-target-mask{display:none!important}',
+            '.mk-io-wrapper:not([data-mk-io-rendered="1"]) img{visibility:hidden}.mk-io-wrapper:has(.mk-io-layer[style*="hidden"]) img{visibility:hidden}'
+        ].join('\n');
+        shadow.appendChild(style);
+        const content=document.createElement('div');
+        shadow.appendChild(content);
+        li.appendChild(host);
+        mkDrillRenderTree(mkDrillMakeTree(rows,path),content);
+        return host;
+    }
+    function mkDrillInstall(root,card,index) {
+        if(!root.isConnected || activeDeck[currentIndex]!==card) return;
+        const base=mkDrillAncestorPath(card);
+        const mainLists=Array.from(root.querySelectorAll('ul.main-sibling-list,ol.main-sibling-list'));
+        const visit=(list,path,sourceSafe)=>{
+            const siblings=Array.from(list.children).filter(li=>li.tagName==='LI');
+            const labels=siblings.map(mkDrillOwnLabel);
+            siblings.forEach((li,i)=>{
+                if(li.closest('.mk-extra-node,.mk-extra-content,.mk-card-answer-real,.mk-card-answer-mask,.mk-card-original-answer,.ls-header,.ancestor-wrapper'))return;
+                const label=labels[i];
+                const next=path.concat(label);
+                const unique=sourceSafe && !!label && labels.filter(x=>x===label).length===1;
+                const lists=mkDrillOwnLists(li);
+                if(label) lists.forEach(child=>visit(child,next,unique));
+                if(!label || li.matches('.mk-card-current,.mk-card-context'))return;
+                const rows=unique && index ? (index.byPrefix.get(JSON.stringify(next))||[]) : [];
+                if(!lists.length&&!rows.length)return;
+                // Never collapse the active study target or its focus chain.
+                if(li.matches('.active-block,.ls-active') || li.querySelector('.active-block,.ls-active,.mk-current-problem,.mk-arrow-target,.mk-cs-target,.mk-card-current'))return;
+                if(li.querySelector(':scope > .mk-drill-toggle'))return;
+                const key=mkDrillOpenKey(card,next);
+                const button=document.createElement('button');
+                button.type='button';button.className='mk-drill-toggle';
+                button.setAttribute('aria-label',label+' 하위 블록 펼치기');
+                let host=null;
+                const apply=(open)=>{
+                    button.setAttribute('aria-expanded',String(open));
+                    button.setAttribute('aria-label',label+(open?' 하위 블록 접기':' 하위 블록 펼치기'));
+                    lists.forEach(child=>child.classList.toggle('mk-drill-collapsed',!open));
+                    // Source-only descendants are reconstructed from matching
+                    // exported cards. Real in-DOM sublists retain their native
+                    // renderer and masks rather than being duplicated.
+                    if(open && rows.length && !lists.length && !host)host=mkDrillCreateHost(li,rows,next);
+                    if(host)host.hidden=!open;
+                    if(unique)mkDrillRemember(key,open);
+                };
+                const toggle=event=>{
+                    event.preventDefault();event.stopPropagation();
+                    apply(button.getAttribute('aria-expanded')!=='true');
+                };
+                button.addEventListener('click',toggle);
+                li.insertBefore(button,li.firstChild);
+                li.addEventListener('click',event=>{
+                    if(event.target.closest('button,a,input,textarea,select,table,img,svg,.mk-drill-host') ||
+                        event.target.closest('li')!==li ||
+                        (window.getSelection && String(window.getSelection()).trim()))return;
+                    if(lists.some(child=>child.contains(event.target)))return;
+                    toggle(event);
+                });
+                apply(unique && mkDrillOpened.has(key));
+            });
+        };
+        mainLists.forEach(list=>visit(list,base,true));
+    }
+    function mkDrillPrepare(root,card) {
+        if(!card?.isLogseq || !root.querySelector('.main-sibling-list'))return;
+        mkDrillInstall(root,card,null);
+        const page=mkDrillPageKey(card);
+        const pool=getMkSiblingCardCandidatePool(card);
+        const sourceArray=library?.[card.deck];
+        const current=mkDrillPageIndex;
+        if(current && current.page===page && current.sourceArray===sourceArray &&
+            current.count===pool.length && current.ready) {
+            mkDrillInstall(root,card,current);return;
+        }
+        if(current && current.page===page && current.sourceArray===sourceArray && current.count===pool.length && !current.ready) {
+            current.root=root;current.card=card;return;
+        }
+        const index={page,sourceArray,count:pool.length,ready:false,root,card,byPrefix:new Map()};
+        mkDrillPageIndex=index;
+        let cursor=0;
+        const seen=new Set();
+        const scan=()=>{
+            if(mkDrillPageIndex!==index)return;
+            const deadline=performance.now()+8;
+            do {
+                if(cursor>=pool.length)break;
+                const candidate=pool[cursor++];
+                if(!candidate?.isLogseq || mkDrillPageKey(candidate)!==page || seen.has(candidate.id))continue;
+                seen.add(candidate.id);
+                const path=mkDrillAncestorPath(candidate);
+                const row={path,card:candidate};
+                for(let i=1;i<=path.length;i++){
+                    const key=JSON.stringify(path.slice(0,i));
+                    if(!index.byPrefix.has(key))index.byPrefix.set(key,[]);
+                    index.byPrefix.get(key).push(row);
+                }
+            }while(cursor<pool.length&&performance.now()<deadline);
+            if(cursor<pool.length){setTimeout(scan,0);return;}
+            index.ready=true;
+            mkDrillInstall(index.root,index.card,index);
+        };
+        setTimeout(scan,0);
+    }
+
     function showCard() {
         mkNoteStudyInteraction();
         gradeIntervalPreview = null;
@@ -21688,6 +21989,7 @@ function getIOImageGroups() {
         // Paint the verified current problem before first frame, independent of scroll.
         mkRefreshCurrentProblemVisual(qSection,card);
         mkScheduleInitialProblemFocus(card, qSection, mkOrdinaryCardContextRenderToken);
+        mkDrillPrepare(qSection,card);
 
         // Commit the displayed card ID only after synchronous rendering completed.
         localStorage.setItem(STORAGE_KEY_CURRENT_CARD_ID, String(card.id));
