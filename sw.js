@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.385 하위 불릿 탐색';
+const MK_SW_VERSION = 'v18.5.386 회독 덱 트리';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 
