@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.386 회독 덱 트리 -->
+<!-- preview: v18.5.387 조건별 동적·고정 회독 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.386 회독 덱 트리)</title>
+<title>MK (v18.5.387 조건별 동적·고정 회독)</title>
 
 <script>
     (() => {
@@ -1401,6 +1401,14 @@
     #mk-rotation-modal .mk-rotation-period-edit {width:74px!important;padding:6px 9px!important;font-size:.82rem!important;}
     .mk-rotation-deck-picker-trigger {cursor:pointer;text-align:left;font-weight:700;}
     .mk-rotation-selected-summary {font-size:.78rem;color:var(--text-sub);line-height:1.45;overflow-wrap:anywhere;}
+    #mk-rotation-modal .mk-rotation-conditions {border:1px solid var(--border);border-radius:8px;padding:8px;min-width:0;}
+    #mk-rotation-modal .mk-rotation-conditions summary {cursor:pointer;font-weight:700;color:var(--text);font-size:.82rem;}
+    #mk-rotation-modal .mk-rotation-conditions-body {display:grid;gap:7px;margin-top:8px;}
+    #mk-rotation-modal .mk-rotation-condition-row {display:grid;grid-template-columns:minmax(80px,1fr) minmax(105px,1fr);align-items:center;gap:6px;}
+    #mk-rotation-modal .mk-rotation-condition-tags {display:flex;flex-wrap:wrap;gap:7px 12px;}
+    #mk-rotation-modal .mk-rotation-condition-tags label {display:flex;align-items:center;gap:4px;font-size:.78rem;cursor:pointer;}
+    #mk-rotation-modal .mk-rotation-condition-tags input {accent-color:var(--primary);}
+    #mk-rotation-modal .mk-rotation-condition-apply {background:var(--input-bg);border:1px solid var(--border);color:var(--text);border-radius:7px;padding:8px;cursor:pointer;}
     #mk-rotation-deck-modal {z-index:10070;align-items:center;justify-content:center;}
     #mk-rotation-deck-modal .mk-rotation-deck-panel {width:min(95vw,700px);max-height:90dvh;display:flex;flex-direction:column;gap:10px;}
     #mk-rotation-deck-modal .mk-rotation-deck-tree {min-height:80px;max-height:48dvh;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:8px;background:var(--surface);}
@@ -1593,7 +1601,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.386 회독 덱 트리)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.387 조건별 동적·고정 회독)</div>
     </div>
 
 
@@ -1668,6 +1676,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <label for="mk-rotation-deck-open">대상 덱 (여러 덱 선택 가능)</label>
                 <button type="button" class="mk-rotation-input mk-rotation-deck-picker-trigger" id="mk-rotation-deck-open" onclick="mkRotationOpenDeckPicker()">📂 원하는 덱 선택</button>
                 <div id="mk-rotation-selected-summary" class="mk-rotation-selected-summary" aria-live="polite">선택된 덱이 없습니다.</div>
+                <div id="mk-rotation-new-conditions"></div>
                 <label for="mk-rotation-period">1회독 기간 · 1일 단위</label>
                 <div class="mk-rotation-duration-row">
                     <input class="mk-rotation-input" type="number" id="mk-rotation-period" min="1" max="365" step="1" value="14" oninput="mkRotationSyncPeriodSlider()">
@@ -2123,7 +2132,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.386 회독 덱 트리';
+    const APP_VERSION = 'v18.5.387 조건별 동적·고정 회독';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -3882,6 +3891,53 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         return Number.isFinite(start) && Number.isFinite(finish) ? Math.round((finish-start)/86400000) : 0;
     }
     function mkRotationPeriod(value) { return Math.max(1,Math.min(365,Math.floor(Number(value)||14))); }
+    const MK_ROTATION_TAGS={fav:'⭐ 중요(별표)',pen:'🚨 긴급(깃발)',mem:'🧠 암기',cmp:'🆚 비교',num:'🔢 숫자',date:'📅 날짜'};
+    const MK_ROTATION_GRADES={wrong:'틀림',uncertain:'애매',both:'틀림·애매',correct:'맞음'};
+    function mkRotationConditions(raw){
+        const c=raw&&typeof raw==='object'?raw:{};
+        const number=(v,allowed)=>allowed.includes(Number(v))?Number(v):0;
+        return {tags:Object.keys(MK_ROTATION_TAGS).filter(t=>Array.isArray(c.tags)&&c.tags.includes(t)),
+            grade:Object.hasOwn(MK_ROTATION_GRADES,c.grade)?c.grade:'',
+            accuracy:number(c.accuracy,[30,50,70,90]),wrong:number(c.wrong,[1,3,5,10]),
+            age:number(c.age,[3,7,14,30]),unseen:c.unseen===true,due:c.due===true,logic:c.logic==='or'?'or':'and'};
+    }
+    function mkRotationConditionActive(c){
+        return !!(c.tags.length||c.grade||c.accuracy||c.wrong||c.age||c.unseen||c.due);
+    }
+    function mkRotationTargetMode(value){return value==='fixed'?'fixed':'dynamic';}
+    function mkRotationFixedIds(raw){return [...new Set((Array.isArray(raw)?raw:[]).map(id=>String(id||'')).filter(Boolean))].sort();}
+    function mkRotationMatchesCondition(card,conditions,stats,history=null,now=Date.now()){
+        const c=conditions||mkRotationConditions(null);
+        if(!mkRotationConditionActive(c))return true;
+        const found=findStatsForCard(card,stats,card.id),stat=found.stat||{};
+        const tests=c.tags.map(tag=>!!stat[tag]);
+        const needHistory=c.grade||c.wrong||c.unseen||c.accuracy;
+        const items=needHistory?getMergedReviewHistoryForCardFromSnapshot(card,found.key||card.id,history).items.filter(x=>!isConfirmHistoryItem(x)&&[0,1,2].includes(Number(x.score))):[];
+        if(c.grade){
+            const last=items.length?Number(items[0].score):-1;
+            tests.push(c.grade==='wrong'?last===0:c.grade==='uncertain'?last===1:c.grade==='both'?last===0||last===1:last===2);
+        }
+        if(c.accuracy){const a=getAccuracyStatsFromItems(items,stat);tests.push(a.total>0&&100*a.correct/a.total<=c.accuracy);}
+        if(c.wrong)tests.push(items.filter(x=>Number(x.score)===0).length>=c.wrong);
+        const last=Number(stat.lastDate||stat.lastViewedAt||stat.lastReviewed||0);
+        if(c.age)tests.push(last>0&&now-last>=c.age*86400000);
+        if(c.unseen)tests.push(!(Number(stat.total)>0)&&!last&&!items.length);
+        if(c.due){const day=new Date(now);day.setHours(23,59,59,999);const due=Number(stat.dueDate||stat.nextReviewDate||0);tests.push(due>0&&due<=day.getTime());}
+        return c.logic==='or'?tests.some(Boolean):tests.every(Boolean);
+    }
+    function mkRotationFilterConditions(cards,conditions){
+        const c=mkRotationConditions(conditions);
+        if(!mkRotationConditionActive(c))return cards;
+        const stats=getStatsStore(),history=(c.grade||c.wrong||c.unseen||c.accuracy)?getReviewHistory():null,now=Date.now();
+        return cards.filter(card=>mkRotationMatchesCondition(card,c,stats,history,now));
+    }
+    function mkRotationSnapshot(plan){
+        return mkRotationFixedIds(mkRotationFilterConditions(mkRotationDeckSourceCards(plan),plan.conditions).map(c=>c.id));
+    }
+    function mkRotationScopeLoaded(plan){
+        const available=new Set(mkRotationAvailableDeckPaths());
+        return mkRotationSelectionPathsForPlan(plan,[...available]).every(p=>available.has(p));
+    }
     function mkRotationNormalizePlan(raw) {
         if(!raw || typeof raw !== 'object' || !raw.id || !raw.deckMode) return null;
         const deckMode = ['all','group','deck','selection'].includes(raw.deckMode) ? raw.deckMode : 'deck';
@@ -3897,6 +3953,8 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             id:String(raw.id), roundId:String(raw.roundId || raw.id),
             deckPath:['all','selection'].includes(deckMode) ? '' : normalizeDeckPath(raw.deckPath||''),deckMode,deckPaths,
             deckGroups:deckMode==='selection'?mkRotationCleanPaths(raw.deckGroups):[],
+            targetMode:mkRotationTargetMode(raw.targetMode),conditions:mkRotationConditions(raw.conditions),
+            fixedIds:raw.targetMode==='fixed'?mkRotationFixedIds(raw.fixedIds):[],
             scopeUpdatedAt:Number(raw.scopeUpdatedAt)||Number(raw.createdAt)||0,
             periodDays:mkRotationPeriod(raw.periodDays),
             startDate:/^\d{4}-\d{2}-\d{2}$/.test(raw.startDate||'') ? raw.startDate : mkRotationDateKey(),
@@ -3939,7 +3997,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                     current.scopeUpdatedAt>other.scopeUpdatedAt?current:newer;
                 merged.set(other.id,{...newer,
                     deckMode:scopeOwner.deckMode,deckPath:scopeOwner.deckPath,deckPaths:scopeOwner.deckPaths,deckGroups:scopeOwner.deckGroups,
-                    scopeUpdatedAt:scopeOwner.scopeUpdatedAt,
+                    scopeUpdatedAt:scopeOwner.scopeUpdatedAt,targetMode:scopeOwner.targetMode,conditions:scopeOwner.conditions,fixedIds:scopeOwner.fixedIds,
                     completed,archive:Array.from(archives.values()).slice(-20),
                     dailyBatch:mkRotationPickDailyBatch(current.dailyBatch,other.dailyBatch,current.roundId)});
             } else {
@@ -3978,7 +4036,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             return {ok:true};
         } catch(error) {console.warn('[MK_ROTATION_RESTORE_FAILED]',source,error);return {ok:false,reason:'rotation_storage_failed'};}
     }
-    function mkRotationSourceCards(plan) {
+    function mkRotationDeckSourceCards(plan) {
         if(plan.deckMode==='selection') {
             const seen=new Set(),cards=[];
             mkRotationSelectionPathsForPlan(plan).forEach(path=>getTodayPlanSourceCards(path,'deck').forEach(card=>{
@@ -3996,6 +4054,14 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             });
         });
         return cards;
+    }
+    function mkRotationSourceCards(plan){
+        const cards=mkRotationDeckSourceCards(plan);
+        if(plan.targetMode==='fixed'){
+            const ids=new Set(plan.fixedIds||[]);
+            return cards.filter(card=>ids.has(String(card.id)));
+        }
+        return mkRotationFilterConditions(cards,plan.conditions);
     }
     function mkRotationMetrics(plan,cards=mkRotationSourceCards(plan),today=mkRotationDateKey()) {
         const ids=new Set(cards.map(c=>String(c&&c.id||'')).filter(Boolean));
@@ -4182,7 +4248,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     function mkRotationApplyDeckPicker() {
         const paths=mkRotationCleanPaths([...mkRotationPickerDeckPaths]),groups=mkRotationCleanPaths([...mkRotationPickerGroups]);
         if(!paths.length){showToast('회독할 덱을 하나 이상 선택해 주세요.','error');return;}
-        if(!mkRotationSourceCards({deckMode:'selection',deckPaths:paths,deckGroups:groups}).length){
+        if(!mkRotationDeckSourceCards({deckMode:'selection',deckPaths:paths,deckGroups:groups}).length){
             showToast('선택한 덱의 문제가 아직 로드되지 않았습니다.','error');return;
         }
         if(mkRotationPickerPlanId){
@@ -4191,7 +4257,12 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             const prior=mkRotationSelectionPathsForPlan(plan);
             if(JSON.stringify(prior)!==JSON.stringify(paths)||JSON.stringify(plan.deckGroups||[])!==JSON.stringify(groups)||plan.deckMode!=='selection'){
                 const now=Date.now();
+                if(plan.targetMode==='fixed'&&(!mkRotationScopeLoaded(plan)||!mkRotationScopeLoaded({deckMode:'selection',deckPaths:paths,deckGroups:groups}))){
+                    showToast('고정 회독의 대상 덱을 먼저 모두 동기화해 주세요.','error');return;
+                }
+                if(plan.targetMode==='fixed'&&!confirm('덱을 변경하면 고정 회독 대상을 현재 조건으로 다시 확정합니다. 완료 기록은 유지합니다. 계속할까요?'))return;
                 plan.deckMode='selection';plan.deckPath='';plan.deckPaths=paths;plan.deckGroups=groups;
+                if(plan.targetMode==='fixed')plan.fixedIds=mkRotationSnapshot(plan);
                 plan.scopeUpdatedAt=now;plan.updatedAt=now;
                 try{mkRotationWrite(store);}
                 catch(error){console.warn('[MK_ROTATION_SCOPE_SAVE_FAILED]',error);showToast('회독 대상 덱 저장 실패','error');return;}
@@ -4225,10 +4296,56 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     function mkRotationStrategyLabel(value){
         return value==='risk'?'덱별 망각 위험순':value==='original'?'원본 순서':'스마트 교차 회독';
     }
+    function mkRotationConditionSummary(plan){
+        const c=mkRotationConditions(plan.conditions);
+        const labels=[...c.tags.map(t=>MK_ROTATION_TAGS[t]),c.grade?'최근 '+MK_ROTATION_GRADES[c.grade]:'',c.accuracy?'정답률 '+c.accuracy+'% 이하':'',c.wrong?'오답 '+c.wrong+'회 이상':'',c.age?c.age+'일 이상 미복습':'',c.unseen?'미풀이':'',c.due?'복습 예정일 오늘 이전':''].filter(Boolean);
+        return (plan.targetMode==='fixed'?'고정 회독':'동적 회독')+' · '+(labels.join(c.logic==='or'?' 또는 ':' + ')||'전체 문제');
+    }
+    function mkRotationConditionFields(plan={},editing=false){
+        const c=mkRotationConditions(plan.conditions),mode=mkRotationTargetMode(plan.targetMode);
+        const select=(name,label,options,value)=>'<label class="mk-rotation-condition-row"><span>'+label+'</span><select class="mk-rotation-input" data-condition="'+name+'">'+options.map(([v,t])=>'<option value="'+v+'" '+(String(value)===String(v)?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
+        const options=(values,suffix)=>[[0,'제한 없음'],...values.map(n=>[n,n+suffix])];
+        return '<details class="mk-rotation-conditions" onchange="mkRotationRefreshConditionSummary(this)" data-editing="'+(editing?'1':'0')+'"><summary>'+escapeTodayPlanHtml(mkRotationConditionSummary(plan))+(editing?' · 수정':' · 조건 설정')+'</summary><div class="mk-rotation-conditions-body">'+
+            select('targetMode','대상 반영',[['dynamic','동적 회독'],['fixed','고정 회독']],mode)+
+            '<div class="mk-rotation-note">동적: 다음 회독 시작 및 진행률 계산 시 현재 조건 반영. 고정: 계획·새 회독 시작 시 대상 확정.</div>'+
+            '<div class="mk-rotation-condition-tags">'+Object.entries(MK_ROTATION_TAGS).map(([k,v])=>'<label><input type="checkbox" data-tag="'+k+'" '+(c.tags.includes(k)?'checked':'')+'>'+v+'</label>').join('')+'</div>'+
+            select('grade','최근 채점',[['','제한 없음'],...Object.entries(MK_ROTATION_GRADES)],c.grade)+
+            select('accuracy','정답률',options([30,50,70,90],'% 이하'),c.accuracy)+
+            select('wrong','누적 오답',options([1,3,5,10],'회 이상'),c.wrong)+
+            select('age','마지막 학습',options([3,7,14,30],'일 이상 경과'),c.age)+
+            '<div class="mk-rotation-condition-tags"><label><input type="checkbox" data-condition="unseen" '+(c.unseen?'checked':'')+'>미풀이</label><label><input type="checkbox" data-condition="due" '+(c.due?'checked':'')+'>복습 예정일 오늘 이전</label></div>'+
+            select('logic','조건 결합',[['and','모든 조건 (AND)'],['or','하나 이상 (OR)']],c.logic)+
+            (editing?'<button type="button" class="mk-rotation-condition-apply" data-plan-id="'+escapeTodayPlanHtml(plan.id)+'" onclick="mkRotationApplyConditions(this)">조건 적용 · 완료 기록 유지</button>':'')+'</div></details>';
+    }
+    function mkRotationReadConditionFields(host){
+        const get=k=>host?.querySelector('[data-condition="'+k+'"]');
+        return {targetMode:mkRotationTargetMode(get('targetMode')?.value),conditions:mkRotationConditions({
+            tags:[...(host?.querySelectorAll('[data-tag]:checked')||[])].map(el=>el.dataset.tag),grade:get('grade')?.value,accuracy:get('accuracy')?.value,wrong:get('wrong')?.value,age:get('age')?.value,unseen:!!get('unseen')?.checked,due:!!get('due')?.checked,logic:get('logic')?.value})};
+    }
+    function mkRotationRefreshConditionSummary(host){
+        const summary=host.querySelector('summary');
+        if(summary)summary.textContent=mkRotationConditionSummary(mkRotationReadConditionFields(host))+(host.dataset.editing==='1'?' · 적용 필요':' · 조건 설정');
+    }
+    function mkRotationApplyConditions(button){
+        const store=mkRotationRead(),plan=store.plans.find(p=>p.id===button.dataset.planId);
+        if(!plan)return;
+        const next=mkRotationReadConditionFields(button.closest('details'));
+        if(plan.targetMode===next.targetMode&&JSON.stringify(plan.conditions)===JSON.stringify(next.conditions)){showToast('변경된 조건이 없습니다.','success');return;}
+        if(next.targetMode==='fixed'){
+            if(!mkRotationScopeLoaded(plan)||!mkRotationDeckSourceCards(plan).length){showToast('대상 덱을 먼저 모두 동기화해 주세요.','error');return;}
+            if(!confirm('현재 조건으로 고정 회독 대상을 확정합니다. 기존 완료 기록은 유지합니다. 계속할까요?'))return;
+        }
+        Object.assign(plan,next);plan.fixedIds=plan.targetMode==='fixed'?mkRotationSnapshot(plan):[];
+        plan.scopeUpdatedAt=Date.now();plan.updatedAt=plan.scopeUpdatedAt;
+        try{mkRotationWrite(store);mkRotationRender();showToast('회독 조건 변경 · 완료 기록 유지','success');}
+        catch(e){showToast('회독 조건 저장 실패','error');}
+    }
     function openMkRotationManager() {
         const modal=document.getElementById('mk-rotation-modal');
         if(!modal)return;
         mkRotationUpdateNewDeckSummary();
+        const conditionsHost=document.getElementById('mk-rotation-new-conditions');
+        if(conditionsHost&&!conditionsHost.children.length)conditionsHost.innerHTML=mkRotationConditionFields();
         mkRotationUpdateNewPlanMode();mkRotationUpdateNewPlanBlockLabel();
         mkRotationRender();modal.style.display='flex';toggleMenu(false);
     }
@@ -4241,9 +4358,9 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             const m=mkRotationMetrics(plan),percent=m.total?Math.round(100*m.done/m.total):0;
             const period=plan.periodDays,finished=m.total>0&&m.remaining===0;
             const canStart=m.remaining>0&&m.todayRemaining>0;
-            const state=finished?'회독 완료':m.expired?'기간 초과 · 남은 문제 유지':`남은 기간 ${m.daysLeft}일`;
+            const state=!m.total?'조건에 맞는 문제 없음':finished?'회독 완료':m.expired?'기간 초과 · 남은 문제 유지':`남은 기간 ${m.daysLeft}일`;
             return `<section class="mk-rotation-plan"><div class="mk-rotation-plan-title">${escapeTodayPlanHtml(mkRotationScopeName(plan))}</div>`+
-                `<div class="mk-rotation-note">시작 ${escapeTodayPlanHtml(plan.startDate)} · ${escapeTodayPlanHtml(state)} · 새 문제는 자동 포함</div>`+
+                `<div class="mk-rotation-note">시작 ${escapeTodayPlanHtml(plan.startDate)} · ${escapeTodayPlanHtml(state)} · ${escapeTodayPlanHtml(mkRotationConditionSummary(plan))}</div>`+
                 `<div class="mk-rotation-stats"><div class="mk-rotation-stat"><b>${m.done.toLocaleString('ko-KR')} / ${m.total.toLocaleString('ko-KR')}</b>회독 진행</div>`+
                 `<div class="mk-rotation-stat"><b>${m.todayDone} / ${m.todayTarget}</b>오늘 완료/목표</div>`+
                 `<div class="mk-rotation-stat"><b>${m.todayRemaining.toLocaleString('ko-KR')}</b>오늘 남은 문제</div></div>`+
@@ -4259,7 +4376,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 MK_ROTATION_STRATEGIES.map(mode=>`<option value="${mode}" ${mode===plan.strategy?'selected':''}>${escapeTodayPlanHtml(mkRotationStrategyLabel(mode))}</option>`).join('')+`</select>`+
                 (plan.strategy==='adaptive'?`<label for="mk-rotation-size-${escapeTodayPlanHtml(plan.id)}">교차 문제</label>`+
                 `<input class="mk-rotation-input mk-rotation-block-edit" type="number" id="mk-rotation-size-${escapeTodayPlanHtml(plan.id)}" min="10" max="50" step="5" value="${plan.blockSize}" onchange="mkRotationChangeBlockSize('${escapeTodayPlanHtml(plan.id)}',this.value)">`: '')+`</div>`+
-                `<div class="mk-rotation-note">${percent}% 완료 · ${escapeTodayPlanHtml(mkRotationStrategyLabel(plan.strategy))} · 확인/채점 모두 완료 · 설정 변경은 다음 날 선정분부터 적용</div></section>`;
+                mkRotationConditionFields(plan,true)+`<div class="mk-rotation-note">${percent}% 완료 · ${escapeTodayPlanHtml(mkRotationStrategyLabel(plan.strategy))} · 확인/채점 모두 완료 · 설정 변경은 다음 날 선정분부터 적용</div></section>`;
         }).join('');
     }
     function mkRotationCreatePlan() {
@@ -4274,16 +4391,25 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             strategy:mkRotationStrategy(document.getElementById('mk-rotation-strategy')?.value),
             blockSize:mkRotationBlockSize(document.getElementById('mk-rotation-block-size')?.value),dailyBatch:null,
             startDate:mkRotationDateKey(),roundStartedAt:now,completed:{},archive:[],createdAt:now,updatedAt:now};
+        Object.assign(plan,mkRotationReadConditionFields(document.getElementById('mk-rotation-new-conditions')));
+        const rawCards=mkRotationDeckSourceCards(plan);
+        if(!rawCards.length){showToast('선택한 덱의 문제가 아직 로드되지 않았습니다.','error');return;}
+        if(plan.targetMode==='fixed'){
+            if(!mkRotationScopeLoaded(plan)){showToast('대상 덱을 먼저 모두 동기화해 주세요.','error');return;}
+            plan.fixedIds=mkRotationSnapshot(plan);
+            if(!plan.fixedIds.length){showToast('조건에 맞는 문제가 없습니다. 조건을 변경해 주세요.','error');return;}
+        }
         const cards=mkRotationSourceCards(plan);
-        if(!cards.length){showToast('선택한 덱의 문제가 아직 로드되지 않았습니다.','error');return;}
         const store=mkRotationRead();
         const available=mkRotationAvailableDeckPaths(),scope=paths.join('\u001f');
-        if(store.plans.some(existing=>mkRotationSelectionPathsForPlan(existing,available).join('\u001f')===scope)){
-            showToast('동일한 덱 조합의 회독 계획이 있습니다. 기존 계획의 덱·기간을 수정하세요.','error');return;
+        if(store.plans.some(existing=>mkRotationSelectionPathsForPlan(existing,available).join('\u001f')===scope&&existing.targetMode===plan.targetMode&&JSON.stringify(existing.conditions)===JSON.stringify(plan.conditions)&&JSON.stringify(existing.deckGroups||[])===JSON.stringify(plan.deckGroups||[]))){
+            showToast('동일한 덱·조건·대상 방식의 회독 계획이 있습니다. 기존 계획의 덱·기간을 수정하세요.','error');return;
         }
         try{
             store.plans.push(plan);mkRotationWrite(store);
-            mkRotationNewDeckPaths=[];mkRotationNewDeckGroups=[];mkRotationUpdateNewDeckSummary();mkRotationRender();
+            mkRotationNewDeckPaths=[];mkRotationNewDeckGroups=[];mkRotationUpdateNewDeckSummary();
+            const host=document.getElementById('mk-rotation-new-conditions');if(host)host.innerHTML=mkRotationConditionFields();
+            mkRotationRender();
             showToast(cards.length+'문제 · '+plan.periodDays+'일 · '+paths.length+'개 덱 회독 계획 생성','success');
         }catch(error){
             console.warn('[MK_ROTATION_CREATE_FAILED]',error);
@@ -4315,12 +4441,14 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const store=mkRotationRead(),plan=store.plans.find(p=>p.id===planId);
         if(!plan)return;
         const progress=mkRotationMetrics(plan);
+        if(plan.targetMode==='fixed'&&(!mkRotationScopeLoaded(plan)||!mkRotationDeckSourceCards(plan).length)){showToast('대상 덱을 먼저 모두 동기화해 주세요.','error');return;}
         if(!confirm(`${mkRotationScopeName(plan)}의 새 회독을 시작할까요? 이전 회독의 완료 기록은 요약 이력에 보관하고, 새 회독 진행률은 0부터 시작합니다.`))return;
         const now=Date.now();
         plan.archive.push({roundId:plan.roundId,startDate:plan.startDate,finishedAt:now,done:progress.done,total:progress.total});
         plan.archive=plan.archive.slice(-20);
         plan.roundId=`round_${now}_${Math.random().toString(36).slice(2,7)}`;
         plan.roundStartedAt=now;plan.startDate=mkRotationDateKey(now);plan.completed={};plan.dailyBatch=null;plan.updatedAt=now;
+        if(plan.targetMode==='fixed'){plan.fixedIds=mkRotationSnapshot(plan);plan.scopeUpdatedAt=now;}
         try{mkRotationWrite(store);mkRotationRender();showToast('새 회독 시작 · 이전 학습 기록 및 FSRS 유지','success');}
         catch(e){showToast('새 회독 저장 실패','error');mkRotationRender();}
     }
@@ -4342,18 +4470,22 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         }
         return mkRotationCardPathIndex.paths.get(id)||'';
     }
-    function mkRotationMarkCompleted(card) {
+    function mkRotationEligiblePlans(card,store,stats) {
         const id=String(card&&card.id||'');
-        if(!id)return false;
-        const store=mkRotationRead();
-        if(!store.plans.length)return false;
+        if(!id)return [];
+        if(!store.plans.length)return [];
         let deck=normalizeDeckPath(card.deckPath||'') || mkRotationCardPathForId(id);
         // A new card may be added to a previously loaded deck in place.
         if(!deck && mkRotationCardPathIndex) {mkRotationCardPathIndex=null;deck=mkRotationCardPathForId(id);}
-        if(!deck)return false;
+        if(!deck)return [];
         const matching=store.plans.filter(plan=>plan.deckMode==='all' ||
             (plan.deckMode==='selection' ? mkRotationSelectionContains(plan,deck) :
              plan.deckMode==='group' ? (deck===plan.deckPath || deck.startsWith(plan.deckPath+'__')) : deck===plan.deckPath));
+        return matching.filter(plan=>!plan.completed[id]&&(plan.targetMode==='fixed'?(plan.fixedIds||[]).includes(id):mkRotationMatchesCondition(card,plan.conditions,stats))).map(plan=>plan.id);
+    }
+    function mkRotationMarkCompleted(card,eligible,store){
+        const id=String(card&&card.id||'');if(!id)return false;
+        const matching=store.plans.filter(plan=>eligible.includes(plan.id));
         let changed=false,now=Date.now();
         matching.forEach(plan=>{if(!plan.completed[id]){plan.completed[id]=now;plan.updatedAt=now;changed=true;}});
         if(!changed)return false;
@@ -4512,7 +4644,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const store=mkRotationRead(),plan=store.plans.find(p=>p.id===planId);
         if(!plan)return;
         const source=mkRotationSourceCards(plan),progress=mkRotationMetrics(plan,source);
-        if(!progress.remaining){showToast('이 회독은 모두 완료했습니다.','success');return;}
+        if(!progress.remaining){showToast(progress.total?'이 회독은 모두 완료했습니다.':'현재 조건에 맞는 문제가 없습니다.','success');return;}
         const today=mkRotationDateKey();
         const byId=new Map(source.map(card=>[String(card.id||''),card]));
         const pending=source.filter(c=>!plan.completed[String(c.id)]);
@@ -23247,6 +23379,9 @@ function getIOImageGroups() {
         const foundStats = findStatsForCard(card, data, card.id);
         const id = foundStats.key || String(card.id);
         saveRecentDeck();
+        // Evaluate membership before grade changes the very condition being studied.
+        const rotationStore=mkRotationRead();
+        const rotationEligible=mkRotationEligiblePlans(card,rotationStore,data);
         const historyItem = recordReviewHistoryForCard(card, id, score);
         mkGradeMark('historyMs');
         if(!data[id]) data[id] = { correct: 0, total: 0, lastDate: 0 };
@@ -23298,7 +23433,7 @@ function getIOImageGroups() {
         });
         updateStatsUI(getStatsForCard(card));
         markTodayPlanCardCompleted(card);
-        mkRotationMarkCompleted(card);
+        mkRotationMarkCompleted(card,rotationEligible,rotationStore);
         mkGradeMark('planMs');
         console.log('REVIEW_SAVED', { score, currentCardUuid: String(id), nextReviewDate: data[id].dueDate || null });
         const activeRecommendedMode = todayNewState.active ? 'new' : (todayEssentialState.active ? 'required' : '');

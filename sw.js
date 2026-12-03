@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.386 회독 덱 트리';
+const MK_SW_VERSION = 'v18.5.387 조건별 동적·고정 회독';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 
