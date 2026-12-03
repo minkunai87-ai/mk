@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.387 조건별 동적·고정 회독 -->
+<!-- preview: v18.5.388 계획 이름 편집 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.387 조건별 동적·고정 회독)</title>
+<title>MK (v18.5.388 계획 이름 편집)</title>
 
 <script>
     (() => {
@@ -1381,6 +1381,15 @@
     #mk-rotation-modal .mk-rotation-quick button { background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 9px;font-size:.78rem;cursor:pointer; }
     #mk-rotation-modal .mk-rotation-list { display:grid;gap:11px; }
     #mk-rotation-modal .mk-rotation-plan { display:grid;gap:10px;border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--input-bg); }
+    .mk-plan-title-wrap {min-width:0;flex:1;}
+    .mk-plan-title-line {display:flex;align-items:center;gap:5px;min-width:0;}
+    .mk-plan-title-line[hidden] {display:none;}
+    .mk-plan-title-text {min-width:0;overflow-wrap:anywhere;}
+    .mk-plan-name-pencil {flex:0 0 auto;border:0;background:transparent;color:var(--text-sub);font-size:1rem;line-height:1;padding:5px;cursor:pointer;}
+    .mk-plan-title-scope {font-size:.72rem;font-weight:400;color:var(--text-sub);overflow-wrap:anywhere;}
+    .mk-plan-name-editor {display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+    .mk-plan-name-editor input {flex:1 1 100px;min-width:0;width:0;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--input-bg);color:var(--text);font:inherit;}
+    .mk-plan-name-editor button {padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--input-bg);color:var(--text);cursor:pointer;font-size:.74rem;}
     #mk-rotation-modal .mk-rotation-plan-title { overflow-wrap:anywhere;font-weight:800;font-size:.93rem; }
     #mk-rotation-modal .mk-rotation-stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
     #mk-rotation-modal .mk-rotation-stat { background:var(--surface);border-radius:8px;padding:9px 5px;text-align:center;font-size:.77rem;color:var(--text-sub); }
@@ -1601,7 +1610,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.387 조건별 동적·고정 회독)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.388 계획 이름 편집)</div>
     </div>
 
 
@@ -1673,6 +1682,8 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             <div class="mk-rotation-note">회독 완료는 <strong>확인·맞음·틀림·애매</strong> 모두 인정합니다. 정답률·FSRS는 실제 채점에서만 변경됩니다. 다른 학습 화면에서 완료한 카드도 반영됩니다. 오늘 문제는 망각 위험과 회독 기한을 함께 고려해 배정합니다. 직접 풀기 권장은 강제가 아니며, 회독 진행 중에는 그날 선정한 순서를 유지합니다.</div>
             <div class="mk-rotation-form">
                 <strong>+ 새 회독 계획</strong>
+                <label for="mk-rotation-name">계획 이름 (선택)</label>
+                <input type="text" class="mk-rotation-input" id="mk-rotation-name" maxlength="100" placeholder="비워두면 덱 이름 사용">
                 <label for="mk-rotation-deck-open">대상 덱 (여러 덱 선택 가능)</label>
                 <button type="button" class="mk-rotation-input mk-rotation-deck-picker-trigger" id="mk-rotation-deck-open" onclick="mkRotationOpenDeckPicker()">📂 원하는 덱 선택</button>
                 <div id="mk-rotation-selected-summary" class="mk-rotation-selected-summary" aria-live="polite">선택된 덱이 없습니다.</div>
@@ -1746,6 +1757,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             <button class="btn-sub" style="margin-top:3px;" onclick="toggleTodayPlanRepeatManager()">🔁 반복 계획 관리 <span id="today-plan-repeat-total"></span></button>
             <div class="today-plan-form" id="today-plan-form">
                 <input type="hidden" id="today-plan-edit-id">
+                <div class="today-plan-field"><label for="today-plan-name">계획 이름 (선택)</label><input id="today-plan-name" type="text" class="today-plan-select" maxlength="100" placeholder="비워두면 덱 이름 사용"></div>
                 <div class="today-plan-field today-plan-picker-field">
                     <label id="today-plan-tree-label">덱 / 범위 <span class="today-plan-picker-help">한 개 선택 · 폴더를 펼쳐 전체 또는 하위덱 선택</span></label>
                     <select id="today-plan-parent-deck" hidden aria-hidden="true" tabindex="-1"></select>
@@ -2132,7 +2144,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.387 조건별 동적·고정 회독';
+    const APP_VERSION = 'v18.5.388 계획 이름 편집';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -3159,6 +3171,58 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         };
     }
 
+    function mkPlanName(value){return String(value??'').trim().slice(0,100);}
+    function mkPlanNameStamp(value){const n=Number(value);return Number.isFinite(n)&&n>0?n:0;}
+    function mkPlanNameFields(source){return {name:mkPlanName(source?.name),nameUpdatedAt:mkPlanNameStamp(source?.nameUpdatedAt)};}
+    function mkPlanNameMerge(a,b){
+        return mkPlanNameFields(mkPlanNameStamp(b?.nameUpdatedAt)>mkPlanNameStamp(a?.nameUpdatedAt)?b:a);
+    }
+    function mkPlanNameEditFields(source,name){
+        const clean=mkPlanName(name);
+        return clean===mkPlanName(source?.name)?mkPlanNameFields(source):{name:clean,nameUpdatedAt:Math.max(Date.now(),mkPlanNameStamp(source?.nameUpdatedAt)+1)};
+    }
+    function mkPlanTitleHtml(source,fallback,kind,ref){
+        const name=mkPlanName(source?.name);
+        return '<div class="mk-plan-title-wrap"><div class="mk-plan-title-line"><span class="mk-plan-title-text">'+escapeTodayPlanHtml(name||fallback)+'</span>'+
+            '<button type="button" class="mk-plan-name-pencil" data-kind="'+kind+'" data-ref="'+escapeTodayPlanHtml(ref)+'" data-name="'+escapeTodayPlanHtml(name)+'" aria-label="계획 이름 수정" title="계획 이름 수정" onclick="mkOpenPlanNameEditor(this)">✎</button></div>'+
+            (name?'<div class="mk-plan-title-scope">'+escapeTodayPlanHtml(fallback)+'</div>':'')+'</div>';
+    }
+    function mkOpenPlanNameEditor(button){
+        const wrap=button.closest('.mk-plan-title-wrap');if(!wrap||wrap.querySelector('.mk-plan-name-editor'))return;
+        const line=wrap.querySelector('.mk-plan-title-line');line.hidden=true;
+        const form=document.createElement('form');form.className='mk-plan-name-editor';
+        const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=button.dataset.name||'';input.placeholder='비우면 기본 덱 이름';input.setAttribute('aria-label','계획 이름');
+        const save=document.createElement('button');save.type='submit';save.textContent='저장';
+        const cancel=document.createElement('button');cancel.type='button';cancel.textContent='취소';
+        const close=()=>{form.remove();line.hidden=false;button.focus();};
+        cancel.onclick=close;form.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close();}});
+        form.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();if(e.isComposing)return;mkSavePlanName(button.dataset.kind,button.dataset.ref,input.value);});
+        form.append(input,save,cancel);wrap.append(form);input.focus();input.select();
+    }
+    function mkSavePlanName(kind,ref,value){
+        try{
+            if(kind==='rotation'){
+                const store=mkRotationRead(),plan=store.plans.find(p=>p.id===ref);if(!plan){showToast('계획을 찾을 수 없습니다.','error');return;}
+                Object.assign(plan,mkPlanNameEditFields(plan,value));
+                plan.updatedAt=Math.max(Date.now(),Number(plan.updatedAt)||0);mkRotationWrite(store);mkRotationRender();
+            }else{
+                const store=ensureTodayPlanCurrentDay();
+                const ruleRef=kind==='rule'?ref:'';
+                const item=kind==='today'?store.items.find(p=>p.id===ref):null;
+                const rule=store.repeatRules.find(p=>p.id===(ruleRef||item?.repeatRuleId));
+                const target=rule||item;if(!target){showToast('계획을 찾을 수 없습니다.','error');return;}
+                Object.assign(target,mkPlanNameEditFields(target,value));
+                if(rule){
+                    // Name edits have an independent timestamp; don't invalidate repeat generation.
+                    store.items.filter(p=>p.repeatRuleId===rule.id).forEach(p=>Object.assign(p,mkPlanNameFields(rule)));
+                }
+                writeTodayPlanStore(store);markLocalDataUpdated(Date.now());scheduleBackup('today-plan-name');
+                const repeatModal=document.getElementById('today-plan-repeat-modal');
+                if(repeatModal?.style.display==='flex')renderTodayPlanRepeatManager();else renderTodayPlan();
+            }
+            showToast('계획 이름 저장 완료','success');
+        }catch(e){console.warn('[MK_PLAN_NAME_SAVE_FAILED]',e);showToast('계획 이름 저장 실패','error');}
+    }
     function normalizeTodayPlanItem(item = {}) {
         const cardIds = [...new Set((Array.isArray(item.cardIds) ? item.cardIds : []).map(String).filter(Boolean))];
         const completedSet = new Set((Array.isArray(item.completedIds) ? item.completedIds : []).map(String));
@@ -3168,6 +3232,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         cardIds.forEach(id => { cardRefs[id] = normalizeTodayPlanCardRef(rawRefs[id], id); });
         return {
             id:String(item.id || `tp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`),
+            ...mkPlanNameFields(item),
             deckPath:normalizeDeckPath(item.deckPath || ''),
             deckMode:item.deckMode === 'group' ? 'group' : 'deck',
             filterMode:String(item.filterMode || 'default'),
@@ -3196,6 +3261,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const days = [...new Set((Array.isArray(rule.days) ? rule.days : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a,b) => a-b);
         return {
             id:String(rule.id || `tpr_${Date.now()}_${Math.random().toString(36).slice(2,8)}`),
+            ...mkPlanNameFields(rule),
             deckPath:normalizeDeckPath(rule.deckPath || ''),
             deckMode:rule.deckMode === 'group' ? 'group' : 'deck',
             filterMode:String(rule.filterMode || 'default'),
@@ -3239,7 +3305,8 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             const rule = normalizeTodayPlanRepeatRule(raw);
             const prior = byId.get(rule.id);
             // On equal timestamps, prefer the first (local) value.
-            if(!prior || rule.updatedAt > prior.updatedAt) byId.set(rule.id, rule);
+            if(!prior)byId.set(rule.id,rule);
+            else byId.set(rule.id,{...(rule.updatedAt>prior.updatedAt?rule:prior),...mkPlanNameMerge(prior,rule)});
         }
         result.repeatRules = [...byId.values()].filter(rule =>
             (Number(deleted[rule.id]) || 0) < (Number(rule.updatedAt) || 0)
@@ -3314,7 +3381,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         if(!manager) return;
         manager.innerHTML = ruleCount ? store.repeatRules.map(rule => {
             const safeId = escapeTodayPlanHtml(rule.id);
-            const deck = escapeTodayPlanHtml(rule.deckPath.replace(/__/g, ' > '));
+            const deck = rule.deckPath.replace(/__/g, ' > ');
             const filter = escapeTodayPlanHtml(rule.filterMode === 'essential' ? '오늘 필수' : rule.filterMode === 'new' ? '오늘 새로' : (modeNames[rule.filterMode] || rule.filterMode));
             const sort = escapeTodayPlanHtml(modeNames[rule.sortMode] || rule.sortMode);
             const label = escapeTodayPlanHtml(getTodayPlanRepeatLabel(rule));
@@ -3322,7 +3389,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             const carry = rule.targetMode === 'max' ? '미완료 합산' : (rule.carryMode === 'append' ? '미완료 + 신규 추가' : '미완료 포함 개수 유지');
             return `<div class="today-plan-rule">
                 <div class="today-plan-rule-heading">
-                    <div class="today-plan-rule-info"><strong>${deck}</strong></div>
+                    <div class="today-plan-rule-info">${mkPlanTitleHtml(rule,deck,'rule',rule.id)}</div>
                     <span class="today-plan-rule-status${rule.enabled ? ' active' : ''}">${rule.enabled ? '활성' : '일시정지'}</span>
                 </div>
                 <div class="today-plan-rule-chips">
@@ -3469,7 +3536,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 } else {
                     store.items.push(normalizeTodayPlanItem({
                         id:`tp_repeat_${rule.id}_${today}`,
-                        deckPath:rule.deckPath, deckMode:rule.deckMode,
+                        ...mkPlanNameFields(rule),deckPath:rule.deckPath, deckMode:rule.deckMode,
                         filterMode:rule.filterMode, sortMode:rule.sortMode,
                         cardIds:extraIds, cardRefs:extraRefs, targetCount:extraIds.length,
                         completedIds:[], createdAt:Date.now(), repeatRuleId:rule.id
@@ -3590,7 +3657,11 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         // Keep the imported daily items, but explicitly deleted rules cannot return.
         merged.items = (incoming.items || []).filter(item =>
             !item.repeatRuleId || merged.repeatRules.some(rule => rule.id === item.repeatRuleId)
-        );
+        ).map(item=>{
+            const prior=preserved.items.find(p=>p.id===item.id);
+            const rule=merged.repeatRules.find(p=>p.id===item.repeatRuleId);
+            return {...item,...(rule?mkPlanNameFields(rule):mkPlanNameMerge(item,prior))};
+        });
         const serialized = JSON.stringify(merged);
         const result = safeRestoreLocalStorage(TODAY_PLAN_STORAGE_KEY, serialized);
         if(!result || !result.ok || localStorage.getItem(TODAY_PLAN_STORAGE_KEY) !== serialized) {
@@ -3607,7 +3678,11 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             deletedRepeatRules:state.deletedRepeatRules
         });
         const repeatRulesMerged = JSON.stringify(comparable(cloudRepeatState)) !== JSON.stringify(comparable(mergedRepeatState));
-        if(repeatRulesMerged) todayPlanRepeatRestoreNeedsUpload = true;
+        const namesMerged=merged.items.some(item=>{
+            const remote=incoming.items.find(p=>p.id===item.id);
+            return remote&&JSON.stringify(mkPlanNameFields(item))!==JSON.stringify(mkPlanNameFields(remote));
+        });
+        if(repeatRulesMerged||namesMerged) todayPlanRepeatRestoreNeedsUpload = true;
         console.info('[MK_REPEAT_RULE_RESTORE_MERGED]', { source, incoming:incoming.repeatRules?.length || 0,
             preserved:preserved.repeatRules.length, final:merged.repeatRules.length, repeatRulesMerged });
         return { ok:true, repeatRulesMerged };
@@ -3950,7 +4025,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         }
         const archive = Array.isArray(raw.archive) ? raw.archive.slice(-20).filter(r=>r&&typeof r==='object') : [];
         return {
-            id:String(raw.id), roundId:String(raw.roundId || raw.id),
+            id:String(raw.id), roundId:String(raw.roundId || raw.id),...mkPlanNameFields(raw),
             deckPath:['all','selection'].includes(deckMode) ? '' : normalizeDeckPath(raw.deckPath||''),deckMode,deckPaths,
             deckGroups:deckMode==='selection'?mkRotationCleanPaths(raw.deckGroups):[],
             targetMode:mkRotationTargetMode(raw.targetMode),conditions:mkRotationConditions(raw.conditions),
@@ -3995,7 +4070,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 // An offline device that marks an old card complete must NOT restore removed decks.
                 const scopeOwner=other.scopeUpdatedAt>current.scopeUpdatedAt?other:
                     current.scopeUpdatedAt>other.scopeUpdatedAt?current:newer;
-                merged.set(other.id,{...newer,
+                merged.set(other.id,{...newer,...mkPlanNameMerge(current,other),
                     deckMode:scopeOwner.deckMode,deckPath:scopeOwner.deckPath,deckPaths:scopeOwner.deckPaths,deckGroups:scopeOwner.deckGroups,
                     scopeUpdatedAt:scopeOwner.scopeUpdatedAt,targetMode:scopeOwner.targetMode,conditions:scopeOwner.conditions,fixedIds:scopeOwner.fixedIds,
                     completed,archive:Array.from(archives.values()).slice(-20),
@@ -4004,7 +4079,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 // Never bring an old round's card completions into a new round.
                 const winner=Number(other.roundStartedAt)>Number(current.roundStartedAt)?other:
                     Number(other.roundStartedAt)<Number(current.roundStartedAt)?current:newer;
-                merged.set(other.id,winner);
+                merged.set(other.id,{...winner,...mkPlanNameMerge(current,other)});
             }
         });
         return mkRotationNormalizeStore({version:1, plans:[...merged.values()], deleted});
@@ -4359,7 +4434,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             const period=plan.periodDays,finished=m.total>0&&m.remaining===0;
             const canStart=m.remaining>0&&m.todayRemaining>0;
             const state=!m.total?'조건에 맞는 문제 없음':finished?'회독 완료':m.expired?'기간 초과 · 남은 문제 유지':`남은 기간 ${m.daysLeft}일`;
-            return `<section class="mk-rotation-plan"><div class="mk-rotation-plan-title">${escapeTodayPlanHtml(mkRotationScopeName(plan))}</div>`+
+            return `<section class="mk-rotation-plan"><div class="mk-rotation-plan-title">${mkPlanTitleHtml(plan,mkRotationScopeName(plan),'rotation',plan.id)}</div>`+
                 `<div class="mk-rotation-note">시작 ${escapeTodayPlanHtml(plan.startDate)} · ${escapeTodayPlanHtml(state)} · ${escapeTodayPlanHtml(mkRotationConditionSummary(plan))}</div>`+
                 `<div class="mk-rotation-stats"><div class="mk-rotation-stat"><b>${m.done.toLocaleString('ko-KR')} / ${m.total.toLocaleString('ko-KR')}</b>회독 진행</div>`+
                 `<div class="mk-rotation-stat"><b>${m.todayDone} / ${m.todayTarget}</b>오늘 완료/목표</div>`+
@@ -4385,7 +4460,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const input=document.getElementById('mk-rotation-period');
         const now=Date.now();
         const plan={id:'rot_'+now+'_'+Math.random().toString(36).slice(2,9),
-            roundId:'round_'+now+'_'+Math.random().toString(36).slice(2,7),
+            roundId:'round_'+now+'_'+Math.random().toString(36).slice(2,7),...mkPlanNameEditFields(null,document.getElementById('mk-rotation-name')?.value),
             deckMode:'selection',deckPath:'',deckPaths:paths,deckGroups:mkRotationNewDeckGroups.slice(),scopeUpdatedAt:now,
             periodDays:mkRotationPeriod(input&&input.value),
             strategy:mkRotationStrategy(document.getElementById('mk-rotation-strategy')?.value),
@@ -4407,6 +4482,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         }
         try{
             store.plans.push(plan);mkRotationWrite(store);
+            const nameInput=document.getElementById('mk-rotation-name');if(nameInput)nameInput.value='';
             mkRotationNewDeckPaths=[];mkRotationNewDeckGroups=[];mkRotationUpdateNewDeckSummary();
             const host=document.getElementById('mk-rotation-new-conditions');if(host)host.innerHTML=mkRotationConditionFields();
             mkRotationRender();
@@ -5173,7 +5249,8 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         list.innerHTML = `<div class="today-plan-priority-intro">오답·망각 위험, 마지막 확인/채점일, 복습 지연, 미학습을 함께 분석합니다. 정답률과 복습 일정은 변경하지 않습니다.</div>`
             + choices.map((choice,i) => {
                 const itemId = escapeTodayPlanHtml(choice.item.id);
-                const label = getTodayPlanGroupName(choice.item) + ' › ' + getTodayPlanRelativeDeckLabel(choice.item, getTodayPlanGroupName(choice.item));
+                const rule=store.repeatRules.find(p=>p.id===choice.item.repeatRuleId);
+                const label=mkPlanName((rule||choice.item).name)||getTodayPlanGroupName(choice.item)+' › '+getTodayPlanRelativeDeckLabel(choice.item,getTodayPlanGroupName(choice.item));
                 const count = selectTodayPlanPriorityBatch(choice.cards).length;
                 return `<div class="today-plan-priority-card"><div class="today-plan-priority-head"><span class="today-plan-priority-title">${escapeTodayPlanHtml(label)}</span><span class="today-plan-priority-rank">${i+1}순위</span></div>`
                     + `<div class="today-plan-priority-desc">남은 ${choice.remaining}문제 · ${escapeTodayPlanHtml(choice.reasons.join(' · '))}</div>`
@@ -5263,7 +5340,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 const deleteArg = escapeTodayPlanHtml(rule ? rule.id : item.id);
                 return `<div class="today-plan-item${doneClass}">
                     <div class="today-plan-item-top">
-                        <div class="today-plan-deck">${escapeTodayPlanHtml(getTodayPlanRelativeDeckLabel(source, groupName))}</div>
+                        <div class="today-plan-deck">${mkPlanTitleHtml(source,getTodayPlanRelativeDeckLabel(source,groupName),rule?'rule':'today',rule?rule.id:item.id)}</div>
                         <div class="today-plan-progress-text">${p.done}/${p.total}</div>
                     </div>
                     <div class="today-plan-badges"><span class="today-plan-badge">${modeLabel}</span><span class="today-plan-badge">${escapeTodayPlanHtml(filterLabel)}</span><span class="today-plan-badge">${escapeTodayPlanHtml(sortLabel)}</span>${repeatBadge}${maxBadge}${carry}</div>
@@ -5312,6 +5389,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const repeatRule = ruleId ? store.repeatRules.find(entry => entry.id === ruleId) : (item && store.repeatRules.find(entry => entry.id === item.repeatRuleId));
         const source = repeatRule || item;
         editInput.value = repeatRule ? `rule:${repeatRule.id}` : item ? item.id : '';
+        document.getElementById('today-plan-name').value=mkPlanName(source?.name);
         const parent = source && source.deckPath ? source.deckPath.split('__')[0] : getTodayPlanTopDecks()[0] || '';
         populateTodayPlanParentDecks(parent);
         if(source) {
@@ -5369,10 +5447,11 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const repeatDays = [...document.querySelectorAll('#today-plan-repeat-days .selected')].map(button => Number(button.dataset.repeatDay));
         if(repeatMode === 'weekly' && !repeatDays.length) { showToast('반복할 요일을 하나 이상 선택해주세요.', 'error'); return; }
         const isRecurring = repeatMode === 'daily' || repeatMode === 'weekly';
+        const nameFields=mkPlanNameEditFields(previousRule||existing,document.getElementById('today-plan-name')?.value);
         let repeatRule = null;
         if(isRecurring) {
             repeatRule = normalizeTodayPlanRepeatRule({
-                ...(previousRule || {}),
+                ...(previousRule || {}),...nameFields,
                 id:previousRule ? previousRule.id : `tpr_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
                 deckPath, deckMode, filterMode, sortMode, targetCount, targetMode,
                 mode:repeatMode, days:repeatDays,
@@ -5389,7 +5468,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             store.repeatRules = store.repeatRules.filter(rule => rule.id !== previousRule.id);
         }
         if(isRecurring && !isTodayPlanRepeatDue(repeatRule)) {
-            if(existing) store.items = store.items.map(item => item.id === existing.id ? normalizeTodayPlanItem({ ...item, repeatRuleId:repeatRule.id }) : item);
+            if(existing) store.items = store.items.map(item => item.id === existing.id ? normalizeTodayPlanItem({ ...item,...nameFields, repeatRuleId:repeatRule.id }) : item);
             writeTodayPlanStore(store);
             markLocalDataUpdated(Date.now()); scheduleBackup('today-plan-repeat');
             closeTodayPlanEditor(); renderTodayPlan();
@@ -5433,7 +5512,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
         const completedIds = existing ? selectedIds.filter(id => existingCompleted.has(id)) : [];
         const cardRefs = Object.fromEntries(selectedCards.map(card => [String(card && card.id || ''), makeTodayPlanCardRef(card)]));
         const item = normalizeTodayPlanItem({
-            id:existing ? existing.id : `tp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            id:existing ? existing.id : `tp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,...nameFields,
             deckPath, deckMode, filterMode, sortMode,
             targetCount:selectedIds.length,
             targetMode, requestedTargetCount:targetCount,
