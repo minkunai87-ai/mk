@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.388 계획 이름 편집';
+const MK_SW_VERSION = 'v18.5.389 원래순 전체보기 수정';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 

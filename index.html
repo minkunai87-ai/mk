@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.388 계획 이름 편집 -->
+<!-- preview: v18.5.389 원래순 전체보기 수정 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.388 계획 이름 편집)</title>
+<title>MK (v18.5.389 원래순 전체보기 수정)</title>
 
 <script>
     (() => {
@@ -1610,7 +1610,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.388 계획 이름 편집)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.389 원래순 전체보기 수정)</div>
     </div>
 
 
@@ -2144,7 +2144,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.388 계획 이름 편집';
+    const APP_VERSION = 'v18.5.389 원래순 전체보기 수정';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -2791,6 +2791,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     }
 
     function getCurrentFilterSearchQuery() {
+        if(originalOrderContext?.active)return '';
         const input = document.getElementById('search-input');
         return String(input ? input.value : (localStorage.getItem('anki_search_query') || '')).trim().toLowerCase();
     }
@@ -4750,6 +4751,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             try{mkRotationWrite(store);}
             catch(error){console.warn('[MK_ROTATION_BATCH_SAVE_FAILED]',error);showToast('오늘 문제 배정 저장 실패 · 학습 시작을 중단했습니다.','error');return;}
         }
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         markUserUiInteraction();
         todayEssentialState.active=false;todayNewState.active=false;todayPlanActiveItemId='';
         currentDeckName=['all','selection'].includes(plan.deckMode)
@@ -5613,6 +5615,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             return;
         }
         if(selectionMode !== 'priority' && cards.length < remainingIds.length) showToast(`현재 덱에서 찾은 ${cards.length}문제부터 시작합니다. 나머지 문제는 덱을 확인해주세요.`);
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         markUserUiInteraction();
         todayEssentialState.active = false;
         todayNewState.active = false;
@@ -11157,7 +11160,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     }
 
     function saveRecentDeck() {
-        if (!currentDeckName) return;
+        if (!currentDeckName||originalOrderContext?.active) return;
         const deck = normalizeDeckPath(currentDeckName);
         const nextItem = {
             deck,
@@ -14935,6 +14938,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     }
 
     function restoreLibraryViewAfterBackgroundImport(viewState) {
+        if(originalOrderContext?.active)return false;
         if(!viewState || !appInitializationCompleted) return false;
         let deck = normalizeDeckPath(viewState.deck || currentDeckName || '');
         const targetCardId = String(viewState.currentCardUuid || viewState.cardId || '');
@@ -19362,6 +19366,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
     }
 
     function startRecommendedStudy() {
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         const state = getRecommendedStudyState();
         const prepared = state.prepared;
         if(!prepared) return;
@@ -19546,6 +19551,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
     }
 
     function applyFilterAndSort(isRestore = false, options = {}) {
+        if(originalOrderContext?.active)return {count:activeDeck.length,filter:'default',searchQuery:''};
         if(!currentDeckName) return;
         const currentCardBeforeFilterId = String(activeDeck && activeDeck[currentIndex] && activeDeck[currentIndex].id || '');
         const stats = getStatsStore();
@@ -19777,7 +19783,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
     }
 
     function refreshFilteredDeckAfterReview(reviewedCardId, previousCards = []) {
-        if(!hasActiveCardFilter()) return { refreshed:false, count:Array.isArray(activeDeck) ? activeDeck.length : 0 };
+        if(originalOrderContext?.active||!hasActiveCardFilter()) return { refreshed:false, count:Array.isArray(activeDeck) ? activeDeck.length : 0 };
         const previousIds = (Array.isArray(previousCards) ? previousCards : []).map(card => String(card && card.id || '')).filter(Boolean);
         const reviewedIndex = Math.max(0, previousIds.indexOf(String(reviewedCardId || '')));
         const preferredIds = previousIds.length
@@ -19849,14 +19855,11 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
     }
 
     function getOriginalOrderFullDeck() {
-        return cloneCardList(originalDeck).sort((a, b) => {
-            const orderA = Number(a && a.sourceOrder);
-            const orderB = Number(b && b.sourceOrder);
-            const safeA = Number.isFinite(orderA) ? orderA : 999999;
-            const safeB = Number.isFinite(orderB) ? orderB : 999999;
-            if(safeA !== safeB) return safeA - safeB;
-            return String((a && (a.blockId || a.id)) || '').localeCompare(String((b && (b.blockId || b.id)) || ''));
-        });
+        // Match the ordinary Original sort: use sourceOrder and stable source-list
+        // position for ties/missing values, never arbitrary UUID order.
+        return cloneCardList(originalDeck).map((card,index)=>({card,index,order:Number(card&&card.sourceOrder)}))
+            .sort((a,b)=>(Number.isFinite(a.order)?a.order:a.index)-(Number.isFinite(b.order)?b.order:b.index)||a.index-b.index)
+            .map(entry=>entry.card);
     }
 
     function updateOriginalOrderContextButton() {
@@ -19882,8 +19885,11 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
             filter: getFilterStateForStorage(),
             sort: currentSortMode,
             secondarySort: currentSecondarySortMode,
-            activeDeck: cloneCardList(activeDeck),
-            originalDeck: cloneCardList(originalDeck),
+            activeDeck: activeDeck,
+            originalDeck: originalDeck,
+            essentialActive:todayEssentialState.active,
+            newActive:todayNewState.active,
+            todayPlanId:todayPlanActiveItemId,
             index: currentIndex,
             cardId: currentCardId,
             previousCardIndex,
@@ -19891,7 +19897,18 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
             answerRevealed: isAnswerCurrentlyRevealed(),
             label: getOriginalOrderContextLabel()
         };
+        // Suspend the previous mode, not just its visible list. Otherwise grading
+        // rebuilds the filtered list and unlearned navigation skips source cards.
+        currentFilterMode='default';
+        currentSortMode='original';
+        currentSecondarySortMode='none';
+        todayEssentialState.active=false;
+        todayNewState.active=false;
+        todayPlanActiveItemId='';
+        const search=document.getElementById('search-input');
+        if(search)search.value='';
         setActiveDeckWithTrace(getOriginalOrderFullDeck(), 'enterOriginalOrderContext');
+        highlightFilter();
         const targetIndex = activeDeck.findIndex(card => String(card && card.id) === String(currentCardId));
         currentIndex = targetIndex >= 0 ? targetIndex : 0;
         previousCardIndex = null;
@@ -19902,15 +19919,19 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
         showToast('원래순 전체보기로 이동했습니다', 'success');
     }
 
-    function exitOriginalOrderContext() {
+    function exitOriginalOrderContext({render=true,notify=true}={}) {
         const snapshot = originalOrderContext;
         if(!snapshot || !snapshot.active) return;
         currentDeckName = snapshot.deck;
         setCurrentFilterModeWithTrace(snapshot.filter, 'exitOriginalOrderContext');
         currentSortMode = snapshot.sort || 'original';
         currentSecondarySortMode = snapshot.secondarySort || 'none';
-        originalDeck = cloneCardList(snapshot.originalDeck);
-        setActiveDeckWithTrace(cloneCardList(snapshot.activeDeck), 'exitOriginalOrderContext');
+        originalDeck = snapshot.originalDeck;
+        todayEssentialState.active=!!snapshot.essentialActive;
+        todayNewState.active=!!snapshot.newActive;
+        todayPlanActiveItemId=snapshot.todayPlanId||'';
+        // Preserve list identity used by Today Plan/rotation navigation.
+        setActiveDeckWithTrace(snapshot.activeDeck, 'exitOriginalOrderContext');
         const targetCardId = snapshot.cardId;
         const restoredIndex = activeDeck.findIndex(card => String(card && card.id) === String(targetCardId));
         currentIndex = restoredIndex >= 0 ? restoredIndex : Math.min(snapshot.index || 0, Math.max(0, activeDeck.length - 1));
@@ -19925,11 +19946,11 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
         updateOriginalOrderContextButton();
         updateFilterStatusUI();
         saveCurrentProgress();
-        showCard();
-        if(snapshot.answerRevealed) revealAnswer();
-        showToast('이전 목록으로 돌아왔습니다', 'success');
+        if(render){showCard();if(snapshot.answerRevealed)revealAnswer();}
+        if(notify)showToast('이전 목록으로 돌아왔습니다', 'success');
     }
     function setFilterMode(mode) {
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         markUserUiInteraction();
         todayEssentialState.active = false;
         todayNewState.active = false;
@@ -19946,9 +19967,10 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
         applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true });
         persistCurrentViewState(true);
     }
-    function setSortMode(mode) { markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; if(mode === 'random' && currentSortMode !== 'random') refreshRandomSortSeed(); currentSortMode = mode; highlightFilter(); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
-    function setSecondarySortMode(mode) { markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; currentSecondarySortMode = mode; highlightFilter(); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
+    function setSortMode(mode) { if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false}); markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; if(mode === 'random' && currentSortMode !== 'random') refreshRandomSortSeed(); currentSortMode = mode; highlightFilter(); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
+    function setSecondarySortMode(mode) { if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false}); markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; currentSecondarySortMode = mode; highlightFilter(); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
     function resetFilters() {
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         markUserUiInteraction();
         todayEssentialState.active = false;
         todayNewState.active = false;
@@ -20016,6 +20038,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
     }
 
     function selectDeck(name, isRestore = false, options = {}) {
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         if(!isRestore) markUserUiInteraction();
         todayEssentialState.active = false;
         todayNewState.active = false;
@@ -20028,6 +20051,7 @@ localStorage.setItem(STORAGE_KEY_LAST_DECK, name);
     }
 
     function selectDeckGroup(prefix, isRestore = false, options = {}) {
+        if(originalOrderContext?.active)exitOriginalOrderContext({render:false,notify:false});
         if(!isRestore) markUserUiInteraction();
         todayEssentialState.active = false;
         todayNewState.active = false;
@@ -22425,7 +22449,7 @@ function getIOImageGroups() {
         let n = currentIndex + d;
         const isTodayPlanNavigation = activeDeck === mkTodayPlanNavigationDeck;
         const isRecommendedNavigation = !!(todayEssentialState.active || todayNewState.active);
-        if((d === 1 || d === -1) && !isTodayPlanNavigation && !isRecommendedNavigation && currentSortMode === 'unlearned') {
+        if(!originalOrderContext?.active&&(d === 1 || d === -1) && !isTodayPlanNavigation && !isRecommendedNavigation && currentSortMode === 'unlearned') {
             // Keep the existing source-order behavior for ordinary unlearned
             // sorting. Recommendations and saved Today Plans follow their own
             // explicitly selected card order instead.
@@ -23545,7 +23569,7 @@ function getIOImageGroups() {
             mkGradeFinish('recommended');
             return;
         }
-        if(mkRotationAdvanceAfterGrade(card)) {mkGradeFinish('rotation');return;}
+        if(!originalOrderContext?.active&&mkRotationAdvanceAfterGrade(card)) {mkGradeFinish('rotation');return;}
         const filteredRefresh = refreshFilteredDeckAfterReview(id, filteredDeckBeforeReview);
         mkGradeMark('filterMs');
         if(filteredRefresh.refreshed) {
@@ -23670,20 +23694,21 @@ function getIOImageGroups() {
     function getLegacyProgressKey() { return `${currentDeckName}__${getFilterKey()}__${currentSortMode}`; }
     function getCurrentCardId() { return activeDeck[currentIndex] ? String(activeDeck[currentIndex].id) : ''; }
     function getCurrentViewState(includeCards = false) {
+        const snapshot=originalOrderContext?.active?originalOrderContext:null;
         const state = compactViewState({
             deck: currentDeckName || localStorage.getItem(STORAGE_KEY_LAST_DECK) || '',
             selectedDeckName: currentDeckName || localStorage.getItem(STORAGE_KEY_LAST_DECK) || '',
             selectedDeckPath: currentDeckName || localStorage.getItem(STORAGE_KEY_LAST_DECK) || '',
             deckMode: currentDeckName ? getCurrentDeckModeForRecent(currentDeckName) : 'deck',
             viewMode: currentDeckName && getCurrentDeckModeForRecent(currentDeckName) === 'group' ? 'parentDeckView' : 'subDeckView',
-            filter: getFilterStateForStorage(),
-            sort: currentSortMode,
-            secondarySort: currentSecondarySortMode,
-            index: currentIndex,
-            currentCardIndex: currentIndex,
-            currentCardIndexInSelectedDeck: currentIndex,
-            cardId: getCurrentCardId() || localStorage.getItem(STORAGE_KEY_CURRENT_CARD_ID) || '',
-            searchQuery: document.getElementById('search-input') ? document.getElementById('search-input').value.toLowerCase() : (localStorage.getItem('anki_search_query') || ''),
+            filter: snapshot?snapshot.filter:getFilterStateForStorage(),
+            sort: snapshot?snapshot.sort:currentSortMode,
+            secondarySort: snapshot?snapshot.secondarySort:currentSecondarySortMode,
+            index: snapshot?snapshot.index:currentIndex,
+            currentCardIndex: snapshot?snapshot.index:currentIndex,
+            currentCardIndexInSelectedDeck: snapshot?snapshot.index:currentIndex,
+            cardId: (snapshot?snapshot.cardId:getCurrentCardId()) || localStorage.getItem(STORAGE_KEY_CURRENT_CARD_ID) || '',
+            searchQuery: snapshot?snapshot.searchQuery:document.getElementById('search-input') ? document.getElementById('search-input').value.toLowerCase() : (localStorage.getItem('anki_search_query') || ''),
             snapshotVersion: APP_VERSION
         });
         if (includeCards) {
@@ -23727,8 +23752,8 @@ function getIOImageGroups() {
     function persistCurrentViewState(markChanged = true) {
         if(!currentDeckName) return;
         if(originalOrderContext && originalOrderContext.active) {
-            const cardId = getCurrentCardId();
-            if(cardId) localStorage.setItem(STORAGE_KEY_CURRENT_CARD_ID, cardId);
+            const cardId=originalOrderContext.cardId;
+            if(cardId)localStorage.setItem(STORAGE_KEY_CURRENT_CARD_ID,cardId);
             if(markChanged) scheduleBackup();
             return;
         }
@@ -23985,7 +24010,7 @@ function getIOImageGroups() {
     window.__mkBulkFlagClearPreview=(selection,flag)=>({count:mkBulkFlagTargets(selection,flag).size,cardCount:mkBulkFlagSelectionCards(selection).length});
 
     function updateIconsUI(s) { ['mem','cmp','fav','num','date','pen'].forEach(t => document.getElementById(`${t}-btn`).classList.toggle('active', !!s[t])); }
-    function filterCards() { markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; const q = document.getElementById('search-input').value.toLowerCase(); localStorage.setItem('anki_search_query', q); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
+    function filterCards() { if(originalOrderContext?.active){const input=document.getElementById('search-input'),value=input.value;exitOriginalOrderContext({render:false,notify:false});input.value=value;} markUserUiInteraction(); todayEssentialState.active = false; todayNewState.active = false; const q = document.getElementById('search-input').value.toLowerCase(); localStorage.setItem('anki_search_query', q); applyFilterAndSort(false, { preserveCurrentCardDom:true, safeFilterRender:true }); persistCurrentViewState(true); }
 
     function toggleSliderPanel() {
         const panel = document.getElementById('slider-panel');
