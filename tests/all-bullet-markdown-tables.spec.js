@@ -14,6 +14,7 @@ function extract(start,end){
 }
 const parser=extract('function mkPipeRow(','    function normalizeMkRenderedTables(')+
     extract('function renderMkPipeTablesInsideElements(','function maskMkCSContextMacros(');
+const dedup=extract('    function getMkExactTableFingerprint(','function renderMkPipeTablesInsideElements(');
 const readRows=new Function(extract('    function* iterateAnkiRows(','    function isUuid(')+'\nreturn iterateAnkiRows;')();
 const fixtures=[
     {name:'screenshot sibling chemical foam',html:'<ul><li class="active-block"><span>현재 문제</span></li><li class="sibling-block"><span>|화학포 저장방식|종류|특징|<br>|건식|1약 건식|1개의 hopper|<br>||2약 건식|2개의 hopper|</span></li><li class="sibling-block"><span>|특징|<br>|친매성 {{cs ↑}}|<br>|환원시간 {{cs ↓}}|</span></li></ul>',tables:2,cols:[3,1]},
@@ -39,6 +40,28 @@ async function main(){
     try {
         const page=await browser.newPage();
         await page.evaluate(code=>{globalThis.renderAudit=new Function(code+'\nreturn renderMkPipeTablesInsideElements;')();},parser);
+        await page.evaluate(code=>{globalThis.dedupAudit=new Function(code+'\\nreturn removeMkDuplicateAdjacentHtmlTables;')();},dedup);
+        const dedupFixtures=await page.evaluate(()=>{
+            const uuid='6b166f66-bef7-464b-ac4d-6cbf6a743ecd';
+            const ref='<span data-source-uuid="'+uuid+'"><br><span>441</span><br></span>';
+            const raw='(('+uuid+'))';
+            const wrap=(key,answer,focus=false)=>'<span class="mk-cs-wrapper '+(focus?'mk-cs-target':'mk-cs-context')+'" data-mk-cs-group="'+key+'"><span class="mk-cs-mask">[...]</span><span class="mk-cs-answer">'+answer+'</span></span>';
+            const table=(answer,cl='')=>'<table class="'+cl+'"><thead><tr><th>선지</th><th>정답 및 해설</th></tr></thead><tbody><tr><td>문제</td><td>'+answer+'</td></tr></tbody></table>';
+            const cases=[
+                {name:'resolved/raw reference clone',html:table('{{cs X ※ '+ref+' }}')+'<br>'+table('{{cs X ※ '+raw+' }}','mk-source-table'),count:1},
+                {name:'focus in legacy duplicate target',html:table(wrap('u0','X ※ '+ref))+'<br>'+table(wrap('u1','X ※ '+raw,true),'mk-source-table'),count:1,target:'u1',ref:true},
+                {name:'different actual answers',html:table(wrap('u0','X'))+table(wrap('u1','O',true),'mk-source-table'),count:2,target:'u1'},
+                {name:'different source bullets',html:'<ul><li>'+table('{{cs X}}')+'</li><li>'+table('{{cs X}}','mk-source-table')+'</li></ul>',count:2},
+                {name:'different reference UUID',html:table('{{cs '+ref+'}}')+table('{{cs ((00000000-0000-0000-0000-000000000000))}}','mk-source-table'),count:2},
+                {name:'independent intervening tables',html:table('X')+table('Y')+table('X','mk-source-table'),count:2},
+                {name:'numbered cloze distinction',html:table(wrap('n1','X'))+table(wrap('n2','X',true),'mk-source-table'),count:2},
+                {name:'different answer scope',html:table('X')+'<div class="mk-extra-content">'+table('X','mk-source-table')+'</div>',count:2}
+            ];
+            return cases.map(c=>{const root=document.createElement('div');root.innerHTML=c.html;globalThis.dedupAudit(root);
+                return {name:c.name,ok:root.querySelectorAll('table').length===c.count&&(!c.target||root.querySelector('.mk-cs-target')?.getAttribute('data-mk-cs-group')===c.target)&&(!c.ref||!!root.querySelector('[data-source-uuid]'))&&globalThis.dedupAudit(root)===0,html:root.innerHTML};});
+        });
+        for(const f of dedupFixtures)assert(f.ok,f.name+' '+f.html);
+        console.log('PASS: '+dedupFixtures.length+' duplicate-source table DOM fixtures');
         const tested=await page.evaluate(fixtures=>fixtures.map(f=>{
             const root=document.createElement('div');root.innerHTML=f.html;
             const li=root.querySelectorAll('li').length,ul=root.querySelectorAll('ul,ol').length;
@@ -65,7 +88,7 @@ async function main(){
         const results=[];
         for(const filename of files){
             const input=fs.readFileSync(path.join(root,filename),'utf8');
-            let rowCount=0,fieldCount=0,tableCount=0,existingCount=0,residualCount=0,structureErrors=0;
+            let rowCount=0,fieldCount=0,tableCount=0,existingCount=0,residualCount=0,structureErrors=0,removedClones=0,cloneRows=0,screenshotVerified=false;
             let pending=[],samples=[];
             async function flush(){
                 if(!pending.length)return;
@@ -93,19 +116,26 @@ async function main(){
                         }
                         return found;
                     }
-                    const out={converted:0,existing:0,residual:0,structureErrors:0,samples:[]};
+                    const out={converted:0,existing:0,residual:0,structureErrors:0,samples:[],removedClones:0,cloneRows:0,screenshotVerified:false};
                     for(const record of records){
                         const root=document.createElement('div');root.innerHTML=record.html;
                         const li=root.querySelectorAll('li').length,ul=root.querySelectorAll('ul,ol').length,existing=root.querySelectorAll('table').length;
                         const converted=globalThis.renderAudit(root);
                         out.converted+=converted;out.existing+=existing;
                         if(root.querySelectorAll('li').length!==li||root.querySelectorAll('ul,ol').length!==ul||root.querySelectorAll('table').length!==existing+converted)out.structureErrors++;
+                        if(root.querySelector('table.mk-source-table')){
+                            const removed=globalThis.dedupAudit(root);
+                            out.removedClones+=removed;if(removed)out.cloneRows++;
+                            if(record.id==='6b13a32d-2d31-47aa-9092-311c0e96893d'&&record.field===3)
+                                out.screenshotVerified=removed===1&&root.querySelectorAll('table').length===1;
+                            if(globalThis.dedupAudit(root)!==0)out.structureErrors++;
+                        }
                         const left=candidates(root);
                         out.residual+=left.length;
                         if(left.length&&out.samples.length<10)out.samples.push({id:record.id,field:record.field,rows:left.slice(0,3)});
                     }return out;
                 },pending);
-                tableCount+=result.converted;existingCount+=result.existing;residualCount+=result.residual;structureErrors+=result.structureErrors;
+                tableCount+=result.converted;existingCount+=result.existing;residualCount+=result.residual;structureErrors+=result.structureErrors;removedClones+=result.removedClones;cloneRows+=result.cloneRows;screenshotVerified||=result.screenshotVerified;
                 samples.push(...result.samples.slice(0,Math.max(0,20-samples.length)));pending=[];
             }
             for(const fields of readRows(input)){
@@ -115,18 +145,19 @@ async function main(){
                 const indices=isLogseq?[3,4,5]:fields.map((_,i)=>i).slice(1);
                 for(const field of indices){
                     const html=fields[field]||'';
-                    if(!html.includes('|'))continue;
+                    if(!html.includes('|')&&!html.includes('mk-source-table'))continue;
                     fieldCount++;pending.push({id:fields[1],field,html});
                     if(pending.length>=24)await flush();
                 }
             }
             await flush();
-            const result={filename,rowCount,fieldCount,tableCount,existingCount,residualCount,structureErrors,samples};
+            const result={filename,rowCount,fieldCount,tableCount,existingCount,residualCount,structureErrors,removedClones,cloneRows,screenshotVerified,samples};
             results.push(result);console.log(JSON.stringify(result));
         }
         console.log('FULL_AUDIT '+JSON.stringify(results));
         assert(results.every(r=>r.structureErrors===0),'list/table structure regression');
         assert(results.every(r=>r.residualCount===0),'raw table candidates remain; inspect samples');
+        assert(results.some(r=>r.screenshotVerified),'actual screenshot source clone not removed');
     } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1});
