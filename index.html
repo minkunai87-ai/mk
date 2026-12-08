@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.390 복제 표 중복 표시 수정 -->
+<!-- preview: v18.5.391 페이지 전체 정답 렌더링 수정 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.390 복제 표 중복 표시 수정)</title>
+<title>MK (v18.5.391 페이지 전체 정답 렌더링 수정)</title>
 
 <script>
     (() => {
@@ -1324,6 +1324,24 @@
         display: none !important;
     }
 
+    /* Page eye is the sole highest-priority reveal state. Legacy focused and
+       sibling selectors were more specific than the previous generic mask rule,
+       so a sibling #card displayed both its placeholder and its real answer. */
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .mk-card-answer-mask {
+        display:none !important;
+    }
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .mk-card-answer-real {
+        display:block !important;
+    }
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .cloze-wrapper:not([data-mk-arrow-answer-unresolved="1"]) > .cloze-q,
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .mk-cs-wrapper > .mk-cs-mask {
+        display:none !important;
+    }
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .cloze-wrapper:not([data-mk-arrow-answer-unresolved="1"]) > .cloze-a,
+    #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .mk-cs-wrapper > .mk-cs-answer {
+        display:inline !important;
+    }
+
     /* v18.5.357: Three independent, device-local font sizes; do not enlarge the sticky deck title or action icons. */
     :root {
         --mk-reading-info-size: 13px;
@@ -1610,7 +1628,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.390 복제 표 중복 표시 수정)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.391 페이지 전체 정답 렌더링 수정)</div>
     </div>
 
 
@@ -2144,7 +2162,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.390 복제 표 중복 표시 수정';
+    const APP_VERSION = 'v18.5.391 페이지 전체 정답 렌더링 수정';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -16695,69 +16713,85 @@ function renderMkPipeTablesInsideElements(root) {
     return count;
 }
 
-function maskMkCSContextMacros(root) {
-        if(!root) return;
-
-        const walker = document.createTreeWalker(
-            root,
-            NodeFilter.SHOW_TEXT,
-            {
-                acceptNode(node) {
-                    const value = String(node.nodeValue || '');
-                    if(!/\{\{cs\d*\s+[\s\S]+?\}\}/i.test(value)) return NodeFilter.FILTER_REJECT;
-                    const parent = node.parentElement;
-                    if(!parent) return NodeFilter.FILTER_REJECT;
-                    if(parent.closest('.mk-cs-wrapper, .cloze-wrapper, script, style, textarea, input')) {
-                        return NodeFilter.FILTER_REJECT;
-                    }
-                    return NodeFilter.FILTER_ACCEPT;
+function maskMkInlineSourceMacros(root, kind) {
+        if(!root) return 0;
+        const doc = root.ownerDocument || document;
+        // A macro can span text, bold, links and other inline HTML. Never
+        // join two independent table cells, bullets, paragraphs or code.
+        const blocked = '.mk-cs-wrapper,.cloze-wrapper,.mk-card-answer-mask,.mk-extra-node,.mk-extra-content,pre,code,script,style,textarea,input,button,.mk-io-wrapper';
+        const boundary = /^(DIV|P|LI|UL|OL|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|SECTION|ARTICLE|H[1-6]|BLOCKQUOTE|DT|DD|DL|HR|FIGURE|FIGCAPTION)$/;
+        const runs = [];
+        let parts = [];
+        const flush = () => { if(parts.length) runs.push(parts); parts=[]; };
+        function visit(node) {
+            if(node.nodeType === 3) { if(node.nodeValue) parts.push(node); return; }
+            if(node.nodeType !== 1 && node.nodeType !== 11) return;
+            if(node.nodeType === 1 && node.matches(blocked)) { flush(); return; }
+            const separate = node.nodeType === 1 && boundary.test(node.tagName);
+            if(separate) flush();
+            for(const child of node.childNodes) visit(child);
+            if(separate) flush();
+        }
+        visit(root); flush();
+        let count=0;
+        for(const nodes of runs) {
+            const offsets=[]; let text='';
+            for(const n of nodes) { offsets.push(text.length); text+=n.nodeValue; }
+            const pattern = kind === 'cs' ? /\{\{cs(\d*)\s+([\s\S]+?)\}\}/gi :
+                /\{\{c\d+::([\s\S]*?)(?:::[\s\S]*?)?\}\}/gi;
+            const matches=Array.from(text.matchAll(pattern));
+            if(!matches.length) continue;
+            const point=(pos,end=false)=>{
+                for(let i=0;i<nodes.length;i++){
+                    const limit=i+1<offsets.length?offsets[i+1]:text.length;
+                    if(pos<limit || (end&&pos===limit) || i===nodes.length-1)
+                        return [nodes[i],pos-offsets[i]];
                 }
+            };
+            // Work backwards so a later replacement never changes an earlier
+            // source offset. Clone the answer range, not its text: formatting,
+            // block references and inline images stay intact.
+            for(const m of matches.reverse()) {
+                const raw=kind==='cs'?m[2]:m[1];
+                const prefix=kind==='cs'?m[0].match(/^\{\{cs\d*\s+/i)[0]:
+                    m[0].match(/^\{\{c\d+::/i)[0];
+                const start=m.index+prefix.length;
+                const end=start+raw.length;
+                const left=kind==='cs'?raw.length-raw.trimStart().length:0;
+                const right=kind==='cs'?raw.length-raw.trimEnd().length:0;
+                const wrapper=doc.createElement('span');
+                const mask=doc.createElement('span'), answer=doc.createElement('span');
+                if(kind==='cs'){
+                    wrapper.className='mk-cs-wrapper mk-cs-context';
+                    wrapper.dataset.mkCs='1';wrapper.dataset.csGroup=m[1]||'';
+                    mask.className='mk-cs-mask';answer.className='mk-cs-answer';
+                } else {
+                    wrapper.className='cloze-wrapper mk-unified-source-cloze';
+                    mask.className='cloze-q';answer.className='cloze-a';
+                }
+                mask.textContent='[...]';
+                if(end-right>start+left){
+                    const answerRange=doc.createRange();
+                    answerRange.setStart(...point(start+left));
+                    answerRange.setEnd(...point(end-right,true));
+                    answer.append(answerRange.cloneContents());
+                }
+                wrapper.append(mask,answer);
+                const range=doc.createRange();
+                range.setStart(...point(m.index));
+                range.setEnd(...point(m.index+m[0].length,true));
+                range.deleteContents();range.insertNode(wrapper);
+                count++;
             }
-        );
-
-        const nodes = [];
-        while(walker.nextNode()) nodes.push(walker.currentNode);
-
-        const pattern = /\{\{cs(\d*)\s+([\s\S]+?)\}\}/gi;
-
-        nodes.forEach(node => {
-            const value = String(node.nodeValue || '');
-            pattern.lastIndex = 0;
-            if(!pattern.test(value)) return;
-            pattern.lastIndex = 0;
-
-            const frag = document.createDocumentFragment();
-            let cursor = 0;
-            let match;
-
-            while((match = pattern.exec(value)) !== null) {
-                if(match.index > cursor) frag.appendChild(document.createTextNode(value.slice(cursor, match.index)));
-
-                const wrapper = document.createElement('span');
-                wrapper.className = 'mk-cs-wrapper mk-cs-context';
-                wrapper.dataset.mkCs = '1';
-                wrapper.dataset.csGroup = match[1] || '';
-
-                const mask = document.createElement('span');
-                mask.className = 'mk-cs-mask';
-                mask.textContent = '[...]';
-
-                const answer = document.createElement('span');
-                answer.className = 'mk-cs-answer';
-                answer.textContent = String(match[2] || '').trim();
-
-                wrapper.appendChild(mask);
-                wrapper.appendChild(answer);
-                frag.appendChild(wrapper);
-                cursor = pattern.lastIndex;
-            }
-
-            if(cursor < value.length) frag.appendChild(document.createTextNode(value.slice(cursor)));
-            node.replaceWith(frag);
-        });
+        }
+        return count;
     }
 
-function tagRenderedMkArrowTarget(root) {
+    function maskMkCSContextMacros(root) {
+        return maskMkInlineSourceMacros(root,'cs');
+    }
+
+    function tagRenderedMkArrowTarget(root) {
         if(!root) return false;
         const active = Array.from(root.querySelectorAll('li.active-block, li.ls-active'))
             .filter(li=>!li.closest('.ancestor-wrapper,.mk-extra-node,.mk-extra-content'));
@@ -20661,6 +20695,8 @@ function getIOImageGroups() {
         if(renderMkPipeTablesInsideElements(list)) normalizeMkRenderedTables(list);
         normalizeGeneratedCardMarkup(list);
         preserveCardContentLineBreaks(list);
+        maskMkCSContextMacros(list);
+        maskMkOrdinaryClozeContextMacros(list);
         Array.from(list.children).filter(node => node.tagName === 'LI').forEach(row => {
             let wrapper = row;
             for(let depth = 0; depth < 5; depth++) {
@@ -20932,47 +20968,7 @@ function getIOImageGroups() {
     // not just the currently selected cloze card. Existing wrappers are left
     // untouched, and optional ::hints are not displayed as answers.
     function maskMkOrdinaryClozeContextMacros(root) {
-        if(!root) return 0;
-        const pattern = /\{\{c\d+::([\s\S]*?)(?:::[\s\S]*?)?\}\}/gi;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode(node) {
-                const value = String(node.nodeValue || '');
-                pattern.lastIndex = 0;
-                if(!pattern.test(value)) return NodeFilter.FILTER_REJECT;
-                const parent = node.parentElement;
-                if(!parent || parent.closest('.cloze-wrapper, .mk-cs-wrapper, .mk-extra-node, .mk-extra-content, script, style, textarea, code, pre'))
-                    return NodeFilter.FILTER_REJECT;
-                return NodeFilter.FILTER_ACCEPT;
-            }
-        });
-        const nodes = [];
-        while(walker.nextNode()) nodes.push(walker.currentNode);
-        let count = 0;
-        nodes.forEach(node => {
-            const text = String(node.nodeValue || '');
-            const fragment = document.createDocumentFragment();
-            let from = 0;
-            pattern.lastIndex = 0;
-            let match;
-            while((match = pattern.exec(text)) !== null) {
-                if(match.index > from) fragment.appendChild(document.createTextNode(text.slice(from, match.index)));
-                const wrapper = document.createElement('span');
-                wrapper.className = 'cloze-wrapper mk-unified-source-cloze';
-                const mask = document.createElement('span');
-                mask.className = 'cloze-q';
-                mask.textContent = '[...]';
-                const answer = document.createElement('span');
-                answer.className = 'cloze-a';
-                answer.textContent = match[1];
-                wrapper.append(mask, answer);
-                fragment.appendChild(wrapper);
-                from = pattern.lastIndex;
-                count++;
-            }
-            if(from < text.length) fragment.appendChild(document.createTextNode(text.slice(from)));
-            node.replaceWith(fragment);
-        });
-        return count;
+        return maskMkInlineSourceMacros(root,'ordinary');
     }
 
     // Exported #card siblings sometimes retain only their question title in
@@ -21890,8 +21886,14 @@ function getIOImageGroups() {
         if(!root || !card || !card.isLogseq || isMkImageOcclusionCardFast(card)) return;
         if(root.isConnected && activeDeck[currentIndex]===card && root.id==='question-section' && root.dataset.mkCurrentProblemVisual)
             mkRefreshCurrentProblemVisual(root,card);
+        // Some exact-source answer trees arrive after initial rendering.
+        // Normalize newly attached macros and retain the user's eye state.
+        const latestText=String(root.textContent||'');
+        if(/\{\{cs\d*\s/i.test(latestText)) maskMkCSContextMacros(root);
+        if(/\{\{c\d+::/i.test(latestText)) maskMkOrdinaryClozeContextMacros(root);
         const existing = document.querySelector('.mk-unified-hierarchy-eye');
         if(existing) existing.remove();
+        const alreadyShown=root.classList.contains('mk-hierarchy-show-all');
         const inBody = node => !node.closest('.mk-extra-node, .mk-extra-content, .ls-header, .mk-card-answer-mask, .mk-card-answer-real');
         const blanks = Array.from(root.querySelectorAll('.cloze-wrapper, .mk-cs-wrapper'))
             .filter(node => inBody(node) && node.querySelector('.cloze-q, .mk-cs-mask'));
@@ -21902,9 +21904,10 @@ function getIOImageGroups() {
         button.type = 'button';
         button.className = 'mk-io-other-masks-toggle mk-unified-hierarchy-eye';
         button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-        button.title = '현재 페이지 모든 정답 보기';
+        button.title = alreadyShown ? '현재 페이지 정답 가리기' : '현재 페이지 모든 정답 보기';
+        button.classList.toggle('active',alreadyShown);
         button.setAttribute('aria-label', button.title);
-        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', String(alreadyShown));
         button.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
             const showAll = root.classList.toggle('mk-hierarchy-show-all');
