@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.391 페이지 전체 정답 렌더링 수정';
+const MK_SW_VERSION = 'v18.5.392 카드 빈칸 통합';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 
