@@ -40,7 +40,49 @@ async function main(){
     try {
         const page=await browser.newPage();
         await page.evaluate(code=>{globalThis.renderAudit=new Function(code+'\nreturn renderMkPipeTablesInsideElements;')();},parser);
-        await page.evaluate(code=>{globalThis.dedupAudit=new Function(code+'\\nreturn removeMkDuplicateAdjacentHtmlTables;')();},dedup);
+        await page.evaluate(code=>{globalThis.dedupAudit=new Function(code+'\nreturn removeMkDuplicateAdjacentHtmlTables;')();},dedup);
+        // Real multiline #card export: OL is the first question line,
+        // a separate span contains choices, and the UL owns the answers.
+        const cardCode=extract('    function mkIsOrdinaryQuestionLineList(','    function normalizeMkSiblingCardLabel(')+
+            extract('    function cloneMkHierarchyOwnContent(','function getMkArrowOwnBlockText(')+
+            extract('    function mkCreateOrdinaryCardMask(','    function decorateMkOrdinaryCardAnswer(');
+        const compactCSS=extract('    /* Ordinary #card: one placeholder','    /* v18.5.357: Three independent');
+        await page.addStyleTag({content:compactCSS});
+        const cardFixtures=await page.evaluate(code=>{
+            const api=new Function(code+'\nreturn {getMkOrdinaryCardOwnList,mkIsOrdinaryQuestionLineList,mkHasOrdinaryCardTag,getMkOwnCardQuestionLabel,mkCompactOriginalCardAnswer};')();
+            const answer='<span class="cloze-wrapper"><span class="cloze-q">[...]</span><span class="cloze-a">정답</span></span>';
+            const shell='<ol><li style="list-style-type: none" checked="false"><span>32. 소방업무의 응원에 대한 설명이다. <a data-ref="card"></a></span></li></ol>';
+            const choices='<span>① 선택지1<br><br>② 선택지2<br>③ 선택지3</span>';
+            const real='<ul class="children-list left-border"><li>'+answer+'</li><li>'+answer+'<ul><li>심화</li></ul></li><li>'+answer+'</li></ul>';
+            const cases=[
+                {name:'actual multiline wrapper',html:'<div>'+shell+'<br>'+choices+'<br>'+real+'</div>',title:'32. 소방업무의 응원에 대한 설명이다.',choices:true},
+                {name:'question list before deeper answers',html:shell+choices+'<section><div>'+real+'</div></section>',title:'32. 소방업무의 응원에 대한 설명이다.',choices:true},
+                {name:'ordinary one-line card',html:'<span>일반 문제 <a data-ref="card"></a></span>'+real,title:'일반 문제'},
+                {name:'ordered answer list',html:'<span>순서 문제 <a data-ref="card"></a></span>'+real.replace('<ul class="children-list left-border">','<ol class="children-list left-border">').replace(/<\/ul>$/,'</ol>'),title:'순서 문제'}
+            ];
+            return cases.map(f=>{
+                const root=document.createElement('div');root.id='question-section';root.className='mk-unified-hierarchy mode-question';root.innerHTML='<ul><li class="mk-card-current">'+f.html+'</li></ul>';document.body.append(root);
+                const li=root.querySelector('li.mk-card-current'), list=api.getMkOrdinaryCardOwnList(li);
+                const before=list?.innerHTML;
+                const tag=api.mkHasOrdinaryCardTag(li), label=api.getMkOwnCardQuestionLabel(li);
+                const line=root.querySelector('ol li[checked]');
+                const titleNotCard=!line||!api.mkHasOrdinaryCardTag(line);
+                api.mkCompactOriginalCardAnswer(li,list);api.mkCompactOriginalCardAnswer(li,list);
+                const mask=root.querySelector('.mk-card-compact-mask');
+                const visible=e=>!!e&&e.getClientRects().length>0;
+                const question=visible(mask)&&!visible(list)&&(!line||visible(line));
+                root.classList.replace('mode-question','mode-answer');
+                const revealed=!visible(mask)&&visible(list)&&(!line||visible(line));
+                root.classList.replace('mode-answer','mode-question');root.classList.add('mk-hierarchy-show-all');
+                const all=!visible(mask)&&visible(list);
+                root.classList.remove('mk-hierarchy-show-all');
+                const hidden=visible(mask)&&!visible(list);
+                const result={name:f.name,ok:!!list&&list.classList.contains('children-list')&&tag&&titleNotCard&&label.includes(f.title)&&(!f.choices||label.includes('② 선택지2'))&&root.querySelectorAll('.mk-card-compact-mask').length===1&&before===list.innerHTML&&api.getMkOrdinaryCardOwnList(li)===list&&question&&revealed&&all&&hidden,label,question,revealed,all,hidden};
+                root.remove();return result;
+            });
+        },cardCode);
+        for(const f of cardFixtures)assert(f.ok,JSON.stringify(f));
+        console.log('PASS: '+cardFixtures.length+' multiline/ordinary compact card DOM fixtures');
         const dedupFixtures=await page.evaluate(()=>{
             const uuid='6b166f66-bef7-464b-ac4d-6cbf6a743ecd';
             const ref='<span data-source-uuid="'+uuid+'"><br><span>441</span><br></span>';
