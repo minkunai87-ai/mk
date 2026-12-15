@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.392 카드 빈칸 통합 -->
+<!-- preview: v18.5.393 줄바꿈 카드 질문 보존 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.392 카드 빈칸 통합)</title>
+<title>MK (v18.5.393 줄바꿈 카드 질문 보존)</title>
 
 <script>
     (() => {
@@ -1358,6 +1358,16 @@
     #question-section.mk-unified-hierarchy.mk-hierarchy-show-all .mk-card-compact-original {
         display:block !important;
     }
+    /* Wrapped multiline answers need the same reveal state as direct ULs. */
+    #question-section.mk-unified-hierarchy.mode-answer li.mk-card-current .mk-card-answer-mask {
+        display:none !important;
+    }
+    #question-section.mk-unified-hierarchy.mode-answer li.mk-card-current .mk-card-compact-original .cloze-wrapper:not([data-mk-arrow-answer-unresolved="1"]) > .cloze-q {
+        display:none !important;
+    }
+    #question-section.mk-unified-hierarchy.mode-answer li.mk-card-current .mk-card-compact-original .cloze-wrapper:not([data-mk-arrow-answer-unresolved="1"]) > .cloze-a {
+        display:inline !important;
+    }
     /* v18.5.357: Three independent, device-local font sizes; do not enlarge the sticky deck title or action icons. */
     :root {
         --mk-reading-info-size: 13px;
@@ -1644,7 +1654,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.392 카드 빈칸 통합)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.393 줄바꿈 카드 질문 보존)</div>
     </div>
 
 
@@ -2178,7 +2188,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.392 카드 빈칸 통합';
+    const APP_VERSION = 'v18.5.393 줄바꿈 카드 질문 보존';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -16859,10 +16869,19 @@ function maskMkInlineSourceMacros(root, kind) {
         const own = document.createElement('div');
         if(!block) return own;
         Array.from(block.childNodes || []).forEach(node => {
-            if(node.nodeType === Node.ELEMENT_NODE && /^(UL|OL)$/i.test(node.tagName || '')) return;
+            if(node.nodeType === Node.ELEMENT_NODE && /^(UL|OL)$/i.test(node.tagName || '') &&
+                !mkIsOrdinaryQuestionLineList(node)) return;
             own.appendChild(node.cloneNode(true));
         });
-        own.querySelectorAll('ul,ol').forEach(list => list.remove());
+        own.querySelectorAll('ul,ol').forEach(list => {
+            if(mkIsOrdinaryQuestionLineList(list)) {
+                const line=Array.from(list.children).find(n=>n.tagName==='LI');
+                const fragment=document.createDocumentFragment();
+                if(line) while(line.firstChild) fragment.appendChild(line.firstChild);
+                fragment.appendChild(document.createTextNode(' '));
+                list.replaceWith(fragment);
+            } else list.remove();
+        });
         return own;
     }
 
@@ -20598,19 +20617,39 @@ function getIOImageGroups() {
         return active.reverse().find(li => getMkOrdinaryCardOwnList(li)) || active[active.length - 1] || null;
     }
 
+    // The Logseq multiline exporter wraps the FIRST QUESTION LINE in an
+    // OL with a single non-numbered checked LI. This is presentation markup,
+    // NOT the answer subtree. Real answers use children-list or cloze spans.
+    function mkIsOrdinaryQuestionLineList(list) {
+        if(!list || list.tagName!=='OL' || list.matches('.children-list,.mk-card-answer-mask,.mk-card-answer-real,.mk-card-original-answer')) return false;
+        const rows=Array.from(list.children).filter(n=>n.tagName==='LI');
+        return rows.length===1 && rows[0].hasAttribute('checked') &&
+            /list-style-type\s*:\s*none\b/i.test(rows[0].getAttribute('style')||'') &&
+            !rows[0].querySelector('ul,ol,.cloze-wrapper,.mk-cs-wrapper');
+    }
+
     function getMkOrdinaryCardOwnList(li) {
         if(!li) return null;
-        // Sync/export layouts can wrap one #card answer UL/OL in multiple
-        // DIV/SPAN/SECTION shells. Search ONLY through such wrappers belonging
-        // to this LI, never through another descendant LI (a different card).
-        let layer = Array.from(li.children);
-        for(let depth=0; depth<5 && layer.length; depth++) {
-            const list = layer.find(child => /^(UL|OL)$/.test(child.tagName) && !child.classList.contains('mk-card-compact-mask'));
-            if(list) return list;
-            layer = layer.flatMap(child => /^(DIV|SPAN|SECTION|P|ARTICLE)$/.test(child.tagName) &&
-                !child.classList.contains('cloze-wrapper') ? Array.from(child.children) : []);
+        const candidates=[];
+        // Walk only non-list wrappers belonging to this bullet. Never descend
+        // into a question-line OL, another LI, or an inline cloze answer.
+        let layer=Array.from(li.children);
+        while(layer.length) {
+            for(const child of layer) {
+                if(/^(UL|OL)$/.test(child.tagName) &&
+                    !child.classList.contains('mk-card-compact-mask') &&
+                    !mkIsOrdinaryQuestionLineList(child)) candidates.push(child);
+            }
+            layer=layer.flatMap(child=>/^(DIV|SPAN|SECTION|P|ARTICLE)$/.test(child.tagName) &&
+                !child.matches('.cloze-wrapper,.mk-cs-wrapper,.mk-extra-content,.mk-extra-node') ? Array.from(child.children):[]);
         }
-        return null;
+        // Explicit answer trees outrank decorative or numbered question lists,
+        // regardless of wrapper depth and original list order.
+        return candidates.find(n=>n.matches('.mk-card-original-answer,.mk-card-answer-real')) ||
+            candidates.find(n=>n.matches('.children-list:not(.mk-card-answer-mask)')) ||
+            candidates.find(n=>n.querySelector('.cloze-wrapper .cloze-a')) ||
+            candidates.find(n=>n.matches('.mk-card-answer-mask')) ||
+            (candidates.length===1 ? candidates[0] : null);
     }
 
     // Source-format agnostic #card tag detection. Logseq can export #card
@@ -20619,9 +20658,13 @@ function getIOImageGroups() {
     // OWN bullet content: a tag in a descendant answer must not turn a parent
     // outline heading into a separate card.
     function mkHasOrdinaryCardTag(li, ownContent = null) {
-        if(!li) return false;
+        if(!li || mkIsOrdinaryQuestionLineList(li.parentElement)) return false;
         const own = ownContent || cloneMkHierarchyOwnContent(li);
+        // Callers may have stripped ALL lists before passing a copy. Recover
+        // the tag only from the verified question-line shell in the own block.
+        const questionOwn=cloneMkHierarchyOwnContent(li);
         return /(?:^|\s)#card\b/i.test(String(own.textContent || '')) ||
+            !!questionOwn.querySelector('a[data-ref="card"], a.tag[href*="page=card"], [data-mk-card="1"]') ||
             !!own.querySelector('a[data-ref="card"], a.tag[href*="page=card"], [data-mk-card="1"]');
     }
 
@@ -20630,6 +20673,7 @@ function getIOImageGroups() {
         const copy = cloneMkHierarchyOwnContent(li);
         // A nested answer tree must never be treated as part of the parent title.
         copy.querySelectorAll('.mk-card-answer-real, .mk-card-answer-mask').forEach(el => el.remove());
+        copy.querySelectorAll('br').forEach(br=>br.replaceWith(document.createTextNode(' ')));
         return String(copy.textContent || '').replace(/\s*#card\b/gi, '')
             .replace(/\[\s*\.\.\.\s*\]/g, '').replace(/\s+/g,' ').trim();
     }
@@ -21232,8 +21276,7 @@ function getIOImageGroups() {
         // Raw descendant answers are only synthesized for an explicitly
         // tagged #card, and only from this exact active card's own source.
         // Never substitute an answer merely because its title is similar.
-        const ownTitle = active.cloneNode(true);
-        ownTitle.querySelectorAll('ul,ol').forEach(list => list.remove());
+        const ownTitle = cloneMkHierarchyOwnContent(active);
         const tagged = mkHasOrdinaryCardTag(active, ownTitle);
         if(!tagged) return false;
         const source = getMkOrdinaryCardSiblingSource(card);
