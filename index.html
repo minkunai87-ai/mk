@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.395 하위 문제 탐색 제거 -->
+<!-- preview: v18.5.396 정답 글자색 블루 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.395 하위 문제 탐색 제거)</title>
+<title>MK (v18.5.396 정답 글자색 블루)</title>
 
 <script>
     (() => {
@@ -518,7 +518,7 @@
     .cloze-wrapper { display: inline; }
     .cloze-q { color: #ff6b6b !important; font-weight: bold; background: rgba(255,107,107,0.15); padding: 0 4px; border-radius: 4px; cursor: pointer; }
     /* Revealed answers: distinguish the region, not every character. */
-    .cloze-a { color: var(--text); font-weight: 400; background: rgba(77,171,247,.10); padding: 0 4px; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .cloze-a { color: #4dabf7; font-weight: 400; background: rgba(77,171,247,.10); padding: 0 4px; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
     /* Independent current-problem emphasis, without changing layout geometry. */
     #question-section .mk-current-problem-visual { outline: 2px solid #e35c5c !important; outline-offset:1px; border-radius:4px; }
     #question-section .mk-current-problem-visual:is(.cloze-q,.mk-cs-mask,.mk-card-mask-label) {
@@ -556,11 +556,11 @@
     /* CS: each target/group is one MK card; all blanks stay masked by default. */
     .mk-cs-wrapper { display: inline; scroll-margin-block: 32vh; }
     .mk-cs-mask { color: #ff6b6b !important; font-weight: bold; background: rgba(255,107,107,0.15); padding: 0 4px; border-radius: 4px; }
-    .mk-cs-answer { display: none; color: var(--text); font-weight: 400; background: rgba(77,171,247,.10); padding: 0 4px; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .mk-cs-answer { display: none; color: #4dabf7; font-weight: 400; background: rgba(77,171,247,.10); padding: 0 4px; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
     .text-area .mk-card-answer-real,
-    .text-area .mk-card-original-answer { color: var(--text); font-weight: 400; }
+    .text-area .mk-card-original-answer { color: #4dabf7; font-weight: 400; }
     .text-area .mk-card-answer-real { background: rgba(77,171,247,.07); border-radius: 4px; }
-    #answer-section:not(:has(.mk-io-wrapper)) { background: rgba(77,171,247,.07); border-radius: 4px; }
+    #answer-section:not(:has(.mk-io-wrapper)) { color: #4dabf7 !important; background: rgba(77,171,247,.07); border-radius: 4px; }
     .text-area .mk-answer-ox { font-weight: 700; }
     .text-area .mk-answer-ox.mk-answer-ox-true { color: #69db7c !important; }
     .text-area .mk-answer-ox.mk-answer-ox-false { color: #ff8787 !important; }
@@ -1662,7 +1662,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.395 하위 문제 탐색 제거)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.396 정답 글자색 블루)</div>
     </div>
 
 
@@ -2196,7 +2196,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.395 하위 문제 탐색 제거';
+    const APP_VERSION = 'v18.5.396 정답 글자색 블루';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
