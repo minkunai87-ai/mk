@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.395 하위 문제 탐색 제거';
+const MK_SW_VERSION = 'v18.5.396 정답 글자색 블루';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 
