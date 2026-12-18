@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.396 정답 글자색 블루';
+const MK_SW_VERSION = 'v18.5.397 기본서 PDF 페이지 링크';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 
@@ -42,6 +42,9 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     if(url.origin !== self.location.origin) return;
     if(request.mode !== 'navigate') return;
+    // Only intercept the MK app shell. The dedicated PDF reader must load its own document.
+    const scopePath = new URL(self.registration.scope).pathname;
+    if(url.pathname !== scopePath && url.pathname !== scopePath + 'index.html') return;
 
     // Cache-first navigation is deliberate: opening MK on another device or repeatedly
     // reopening a PWA no longer has to hit GitHub Pages just to obtain index.html.
