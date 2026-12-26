@@ -1,4 +1,4 @@
-const MK_SW_VERSION = 'v18.5.397 기본서 PDF 페이지 링크';
+const MK_SW_VERSION = 'v18.5.398 불렛 문제 이동';
 const MK_SHELL_CACHE = 'mk-pages-shell-v3';
 const MK_SHELL_URL = new URL('./index.html', self.registration.scope).href;
 

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- preview: v18.5.397 기본서 PDF 페이지 링크 -->
+<!-- preview: v18.5.398 불렛 문제 이동 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MK (v18.5.397 기본서 PDF 페이지 링크)</title>
+<title>MK (v18.5.398 불렛 문제 이동)</title>
 
 <script>
     (() => {
@@ -451,6 +451,19 @@
     li.children { margin: 6px 0; padding: 0 0 0 12px; position: relative; line-height: 1.5; }
     li.children::before { content: "•"; position: absolute; left: 0px; color: #777; font-size: 1.1rem; top: -1px; line-height: 1.5; }
     li.children > span, li.children > div { display: block; }
+    /* Keep the original bullet glyph and indentation. Only its hit area is interactive. */
+    .text-area li > button.mk-bullet-jump {
+        position:absolute; left:-7px; top:-4px; width:19px; height:34px;
+        padding:0; margin:0; border:0; border-radius:4px; background:transparent;
+        color:inherit; opacity:1; z-index:2; cursor:pointer; touch-action:manipulation;
+        box-shadow:none; transform:none; display:block;
+    }
+    .text-area ul.ancestor-list li > button.mk-bullet-jump { height:26px; top:-3px; }
+    .text-area li > button.mk-bullet-jump:focus-visible { outline:2px solid var(--text); outline-offset:-2px; }
+    @media (pointer:coarse) {
+        .text-area li > button.mk-bullet-jump { left:-14px; width:26px; }
+    }
+
     
 
 
@@ -1662,7 +1675,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
                 <div class="mk-io-magnifier-extents"><span>120px</span><span>최대 400px</span></div>
             </div>
         </div>
-        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.397 기본서 PDF 페이지 링크)</div>
+        <div style="margin-top:auto; font-size:0.8rem; color:var(--text-sub); text-align:center;">MK (v18.5.398 불렛 문제 이동)</div>
     </div>
 
 
@@ -2196,7 +2209,7 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
     const repoOwner = 'minkunai87-ai', repoName = 'mk'; 
     const githubRawBase = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/main/images/`;
     const FIREBASE_DB_URL = "https://mk87-66a88-default-rtdb.firebaseio.com";
-    const APP_VERSION = 'v18.5.397 기본서 PDF 페이지 링크';
+    const APP_VERSION = 'v18.5.398 불렛 문제 이동';
     const MK_SHELL_SW_URL = './sw.js';
     let mkShellServiceWorkerRegistration = null;
 
@@ -6978,7 +6991,8 @@ body.mk-shortcuts-hints-on [data-mk-shortcut-hint]::after{content:attr(data-mk-s
             node.tagName!=='UL' && node.tagName!=='OL' &&
             !node.classList.contains('mk-card-answer-real') &&
             !node.classList.contains('mk-card-answer-mask') &&
-            !node.classList.contains('mk-card-original-answer'));
+            !node.classList.contains('mk-card-original-answer') &&
+            !node.classList.contains('mk-bullet-jump'));
         if(owner.classList.contains('mk-card-current') && !isMkArrowCard(card) && !isMkCSCardFast(card)) {
             const title = own.find(node=>mkIsRenderedProblemAnchor(node));
             if(title)return title;
@@ -20105,7 +20119,7 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
         else enterOriginalOrderContext();
     }
 
-    function enterOriginalOrderContext() {
+    function enterOriginalOrderContext(targetCardId = null) {
         if(!currentDeckName || !activeDeck.length) {
             showToast('현재 목록에 카드가 없습니다');
             return;
@@ -20141,13 +20155,13 @@ if (img.classList.contains('mk-io-image') || img.getAttribute('data-mk-io') === 
         if(search)search.value='';
         setActiveDeckWithTrace(getOriginalOrderFullDeck(), 'enterOriginalOrderContext');
         highlightFilter();
-        const targetIndex = activeDeck.findIndex(card => String(card && card.id) === String(currentCardId));
+        const targetIndex = activeDeck.findIndex(card => String(card && card.id) === String(targetCardId || currentCardId));
         currentIndex = targetIndex >= 0 ? targetIndex : 0;
         previousCardIndex = null;
         updateOriginalOrderContextButton();
         updateFilterStatusUI();
         showCard();
-        if(originalOrderContext.answerRevealed) revealAnswer();
+        if(originalOrderContext.answerRevealed && !targetCardId) revealAnswer();
         showToast('원래순 전체보기로 이동했습니다', 'success');
     }
 
@@ -22041,8 +22055,10 @@ function getIOImageGroups() {
 
     function updateMkUnifiedHierarchyEye(root, card) {
         if(!root || !card || !card.isLogseq || isMkImageOcclusionCardFast(card)) return;
-        if(root.isConnected && activeDeck[currentIndex]===card && root.id==='question-section' && root.dataset.mkCurrentProblemVisual)
+        if(root.isConnected && activeDeck[currentIndex]===card && root.id==='question-section' && root.dataset.mkCurrentProblemVisual) {
             mkRefreshCurrentProblemVisual(root,card);
+            mkBindBulletNavigation(root,card);
+        }
         // Some exact-source answer trees arrive after initial rendering.
         // Normalize newly attached macros and retain the user's eye state.
         const latestText=String(root.textContent||'');
@@ -22086,6 +22102,183 @@ function getIOImageGroups() {
             button.setAttribute('aria-label', button.title);
         });
         document.body.appendChild(button);
+    }
+
+
+    // Bullet navigation is a read-only lookup of existing card identities. The
+    // exported LI frequently has no UUID, so require an exact structural outline
+    // within the same breadcrumb; never guess from the visible title alone.
+    const mkBulletSourceCache = new Map();
+    const MK_BULLET_SOURCE_CACHE_LIMIT = 256;
+    function mkBulletLabel(li) {
+        const copy = cloneMkHierarchyOwnContent(li);
+        copy.querySelectorAll('.mk-bullet-jump,.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-mask,.mk-card-answer-real,.mk-card-original-answer').forEach(node=>node.remove());
+        copy.querySelectorAll('br').forEach(br=>br.replaceWith(document.createTextNode('\n')));
+        return String(copy.textContent||'').split(':->')[0]
+            .replace(/\{\{(?:cs\d*\s+|c\d+::)[\s\S]*?\}\}/gi,'')
+            .replace(/^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/gm,'')
+            .replace(/#card\b|\[\s*\.\.\.\s*\]/gi,'')
+            .replace(/[\s\u200b\u00a0|]/g,'').toLocaleLowerCase('ko');
+    }
+    function mkBulletTrace(li) {
+        if(!li) return null;
+        const levels=[];
+        for(let row=li;row;row=row.parentElement?.closest('li')) {
+            const siblings=Array.from(row.parentElement?.children||[]).filter(node=>node.tagName==='LI');
+            levels.push({position:siblings.indexOf(row),label:mkBulletLabel(row),outline:siblings.map(mkBulletLabel)});
+        }
+        const scope=li.closest('.text-area')||li.closest('.mk-bullet-source-holder')||li.parentElement;
+        const ancestor=scope?.querySelector('.ancestor-wrapper');
+        return {uuid:mkHierarchyStableNodeId(li),levels,ancestor:ancestor?String(ancestor.textContent||'').replace(/\s+/g,'').trim():''};
+    }
+    function mkBulletTraceMatches(target, source) {
+        if(!target||!source)return false;
+        if(target.uuid&&source.uuid)return target.uuid===source.uuid;
+        if(target.ancestor!==source.ancestor||target.levels.length!==source.levels.length)return false;
+        return target.levels.every((level,i)=>{
+            const other=source.levels[i];
+            return level.position>=0&&level.position===other.position&&level.label===other.label&&
+                level.outline.length===other.outline.length&&level.outline.every((label,j)=>label===other.outline[j]);
+        });
+    }
+    function mkBulletSourceAncestor(card) {
+        const html=String(card.q||'');
+        const boundary=html.indexOf('main-sibling-list');
+        // The published exporter emits ancestor-wrapper BEFORE its body list.
+        // Read just that small prefix to reject unrelated hierarchies cheaply.
+        if(boundary<0)return null;
+        const prefix=html.slice(0,boundary);
+        if(!prefix.includes('ancestor-wrapper'))return '';
+        const holder=document.createElement('div');
+        holder.innerHTML=prefix;
+        const ancestor=holder.querySelector('.ancestor-wrapper');
+        return ancestor?String(ancestor.textContent||'').replace(/\s+/g,'').trim():null;
+    }
+    function mkBulletSourceTrace(card) {
+        if(mkBulletSourceCache.has(card))return mkBulletSourceCache.get(card);
+        const holder=document.createElement('div');
+        holder.className='mk-bullet-source-holder';
+        holder.innerHTML=String(card.q||'');
+        const owner=mkCurrentLogseqProblemOwner(holder,card);
+        const trace=mkBulletTrace(owner);
+        mkBulletSourceCache.set(card,trace);
+        if(mkBulletSourceCache.size>MK_BULLET_SOURCE_CACHE_LIMIT)
+            mkBulletSourceCache.delete(mkBulletSourceCache.keys().next().value);
+        return trace;
+    }
+    function mkBulletFindCard(li, root, current, candidates) {
+        const target=mkBulletTrace(li);
+        if(!target)return null;
+        const currentOwner=mkCurrentLogseqProblemOwner(root,current);
+        if(li===currentOwner)return current;
+        // Render-time masks, attached explanations, and table normalization can
+        // change sibling labels. Recover the equivalent *raw* row only when
+        // its whole ancestor path, ordinal, and own label are still verified.
+        const sourceHolder=document.createElement('div');
+        sourceHolder.className='mk-bullet-source-holder';
+        sourceHolder.innerHTML=String(current.q||'');
+        const rawTargets=Array.from(sourceHolder.querySelectorAll('li.children, li.active-block, li.ls-active'))
+            .filter(row=>mkBulletLabel(row)===target.levels[0].label)
+            .map(row=>mkBulletTrace(row)).filter(trace=>trace.ancestor===target.ancestor&&
+                trace.levels.length===target.levels.length&&trace.levels.every((level,i)=>
+                    level.position===target.levels[i].position&&level.label===target.levels[i].label));
+        const rawTarget=rawTargets.length===1?rawTargets[0]:null;
+        const matches=[];
+        for(const card of candidates) {
+            if(!card||!card.isLogseq||card===current||normalizeDeckPath(card.deck||'')!==normalizeDeckPath(current.deck||''))continue;
+            const blockId=String(card.blockId||card.id||'');
+            if(target.uuid&&target.uuid===blockId) {matches.push(card);continue;}
+            if(String(card.breadcrumb||'')!==String(current.breadcrumb||''))continue;
+            const raw=String(card.q||'');
+            if(!raw.includes('active-block')&&!raw.includes('ls-active'))continue;
+            const sourceAncestor=mkBulletSourceAncestor(card);
+            if(sourceAncestor!==null&&sourceAncestor!==target.ancestor&&sourceAncestor!==rawTarget?.ancestor)continue;
+            const candidateTrace=mkBulletSourceTrace(card);
+            if(mkBulletTraceMatches(target,candidateTrace)||mkBulletTraceMatches(rawTarget,candidateTrace))matches.push(card);
+        }
+        if(!matches.length)return null;
+        const explicit=target.uuid?matches.filter(card=>String(card.blockId||card.id||'')===target.uuid):[];
+        const pool=explicit.length?explicit:matches;
+        const groups=new Set(pool.map(card=>String(card.blockId||card.id||'')));
+        // Several CS groups from ONE source block are valid; different blocks
+        // with identical exports are ambiguous and must not steal study focus.
+        if(groups.size!==1)return null;
+        return pool.slice().sort((a,b)=>(Number(a.sourceOrder)||0)-(Number(b.sourceOrder)||0))[0];
+    }
+    function mkBulletScrollRow(li) {
+        const body=Array.from(li.children).find(node=>!node.matches('ul,ol,.mk-bullet-jump')&&mkIsRenderedProblemAnchor(node));
+        scrollElementToProblemPosition(body||li,{alignRatio:0.38,behavior:'auto'});
+    }
+    function mkBulletNavigate(li, root) {
+        const current=activeDeck[currentIndex];
+        if(!current||!current.isLogseq)return;
+        const question=document.getElementById('question-section');
+        const currentOwner=mkCurrentLogseqProblemOwner(question,current);
+        if(root.id==='answer-section'||li.closest('.mk-extra-content,.mk-extra-node')) {
+            scrollToCurrentProblem();return;
+        }
+        if(li.closest('.ancestor-wrapper')) {mkBulletScrollRow(li);return;}
+        // An explanation belongs to the nearest explicit answer owner. A
+        // genuine independent nested problem still gets first chance to match.
+        const pool=Array.from(new Set([...(activeDeck||[]),...(originalDeck||[])]));
+        const realAnswer=li.closest('.mk-card-answer-real,.mk-card-original-answer,.mk-card-answer-mask');
+        let target=mkBulletFindCard(li,question,current,pool);
+        if(!target&&realAnswer) {
+            const owner=realAnswer.parentElement?.closest('li');
+            if(owner)target=mkBulletFindCard(owner,question,current,pool);
+        }
+        if(!target&&currentOwner&&currentOwner.contains(li)&&currentOwner!==li)target=current;
+        if(!target) {
+            mkBulletScrollRow(li);
+            if(li.querySelector('.cloze-wrapper,.mk-cs-wrapper,.mk-card-answer-mask')||li.classList.contains('mk-card-context'))
+                showToast('연결된 문제를 확인할 수 없어 블록 위치로 이동했습니다.');
+            return;
+        }
+        if(target===current||String(target.id)===String(current.id)) {scrollToCurrentProblem();return;}
+        const index=activeDeck.findIndex(card=>String(card.id)===String(target.id));
+        if(index<0) {
+            // Reuse the existing reversible full-order context. The filtered
+            // session/Today Plan is suspended, not rewritten or graded.
+            if(!originalOrderContext?.active&&originalDeck.some(card=>String(card.id)===String(target.id))) {
+                enterOriginalOrderContext(target.id);
+            } else mkBulletScrollRow(li);
+            return;
+        }
+        const oldIndex=currentIndex,oldPrevious=previousCardIndex;
+        previousCardIndex=currentIndex;
+        currentIndex=index;
+        try {showCard();saveCurrentProgress();}
+        catch(error) {
+            currentIndex=oldIndex;previousCardIndex=oldPrevious;
+            console.error('[MK_BULLET_NAVIGATION_ERROR]',error);
+            showToast('문제 이동에 실패했습니다.','error');
+            showCard();
+        }
+    }
+    const mkBulletBoundRoots=new WeakSet();
+    function mkBindBulletNavigation(root, card) {
+        if(!root||!card?.isLogseq)return;
+        // Delegate once: recovered/revealed answer subtrees can clone the
+        // original bullet buttons, and cloned nodes do not copy listeners.
+        if(!mkBulletBoundRoots.has(root)) {
+            mkBulletBoundRoots.add(root);
+            root.addEventListener('click',event=>{
+                const button=event.target.closest?.('button.mk-bullet-jump');
+                if(!button||!root.contains(button))return;
+                const li=button.parentElement;
+                if(!li||li.tagName!=='LI')return;
+                event.preventDefault();event.stopPropagation();
+                if(root.isConnected&&li.isConnected)mkBulletNavigate(li,root);
+            });
+        }
+        root.querySelectorAll('li.children, ul.ancestor-list li').forEach(li=>{
+            if(li.parentElement?.closest('.mk-card-compact-mask')||mkIsOrdinaryQuestionLineList(li.parentElement))return;
+            if(Array.from(li.children).some(child=>child.classList.contains('mk-bullet-jump')))return;
+            const button=document.createElement('button');
+            button.type='button';button.className='mk-bullet-jump';
+            button.title='이 블록 또는 문제로 이동';button.setAttribute('aria-label',button.title);
+            li.appendChild(button);
+        });
     }
 
     let mkOrdinaryCardContextRenderToken = 0;
@@ -22242,6 +22435,8 @@ function getIOImageGroups() {
         // Paint the verified current problem before first frame, independent of scroll.
         mkRefreshCurrentProblemVisual(qSection,card);
         mkScheduleInitialProblemFocus(card, qSection, mkOrdinaryCardContextRenderToken);
+        mkBindBulletNavigation(qSection,card);
+        mkBindBulletNavigation(aSection,card);
 
         // Commit the displayed card ID only after synchronous rendering completed.
         localStorage.setItem(STORAGE_KEY_CURRENT_CARD_ID, String(card.id));
@@ -22323,6 +22518,8 @@ function getIOImageGroups() {
             document.getElementById('divider').style.display = 'none';
             document.getElementById('grade-area').style.display = 'flex';
             mkRefreshCurrentProblemVisual(qDiv,card);
+            mkBindBulletNavigation(qDiv,card);
+            mkBindBulletNavigation(document.getElementById('answer-section'),card);
 
             if (window.MathJax && cardNeedsMathJax(card, true)) {
                 MathJax.typesetPromise([qDiv]).catch(function (err) { console.log(err); });
@@ -22355,6 +22552,8 @@ function getIOImageGroups() {
             document.getElementById('divider').style.display = 'none';
             document.getElementById('grade-area').style.display = 'flex';
             mkRefreshCurrentProblemVisual(qDiv,card);
+            mkBindBulletNavigation(qDiv,card);
+            mkBindBulletNavigation(document.getElementById('answer-section'),card);
 
             if (window.MathJax && cardNeedsMathJax(card, true)) {
                 MathJax.typesetPromise([qDiv]).catch(function (err) { console.log(err); });
@@ -22390,6 +22589,8 @@ function getIOImageGroups() {
 
         document.getElementById('grade-area').style.display = 'flex';
             mkRefreshCurrentProblemVisual(qDiv,card);
+            mkBindBulletNavigation(qDiv,card);
+            mkBindBulletNavigation(document.getElementById('answer-section'),card);
 
         if (window.MathJax && cardNeedsMathJax(card, true)) {
             MathJax.typesetPromise([qDiv, aDiv]).catch(function (err) { console.log(err); });
